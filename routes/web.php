@@ -6,8 +6,11 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RecurringTransactionController;
+use App\Http\Controllers\SavingsGoalController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -32,10 +35,44 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    Route::get('/movimientos/exportar', [TransactionController::class, 'export'])->name('transactions.export');
+    Route::get('/movimientos/importar', [TransactionController::class, 'importForm'])->name('transactions.import.form');
+    Route::post('/movimientos/importar', [TransactionController::class, 'import'])->name('transactions.import');
+    Route::get('/movimientos/plantilla-csv', [TransactionController::class, 'template'])->name('transactions.template');
+    Route::get('/movimientos/{transaction}/comprobante', [TransactionController::class, 'attachment'])->name('transactions.attachment');
+
     Route::resource('movimientos', TransactionController::class)
         ->except(['show'])
         ->parameters(['movimientos' => 'transaction'])
         ->names('transactions');
+
+    Route::post('/presupuestos/copiar-mes-anterior', [BudgetController::class, 'copyPrevious'])
+        ->name('budgets.copy-previous');
+
+    Route::resource('presupuestos', BudgetController::class)
+        ->except(['show'])
+        ->parameters(['presupuestos' => 'budget'])
+        ->names('budgets');
+
+    Route::post('/recurrentes/{recurringTransaction}/ejecutar', [RecurringTransactionController::class, 'execute'])
+        ->name('recurring.execute');
+    Route::patch('/recurrentes/{recurringTransaction}/estado', [RecurringTransactionController::class, 'toggle'])
+        ->name('recurring.toggle');
+
+    Route::resource('recurrentes', RecurringTransactionController::class)
+        ->except(['show'])
+        ->parameters(['recurrentes' => 'recurringTransaction'])
+        ->names('recurring');
+
+    Route::post('/metas/{savingsGoal}/aportar', [SavingsGoalController::class, 'contribute'])
+        ->name('goals.contribute');
+    Route::post('/metas/{savingsGoal}/retirar', [SavingsGoalController::class, 'withdraw'])
+        ->name('goals.withdraw');
+
+    Route::resource('metas', SavingsGoalController::class)
+        ->except(['show'])
+        ->parameters(['metas' => 'savingsGoal'])
+        ->names('goals');
 
     Route::resource('cuentas', AccountController::class)
         ->except(['show'])

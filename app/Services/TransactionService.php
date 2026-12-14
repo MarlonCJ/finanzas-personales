@@ -11,8 +11,10 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Money;
 use DomainException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class TransactionService
 {
@@ -43,6 +45,11 @@ class TransactionService
             /** @var Account $sourceAccount */
             $sourceAccount = $lockedAccounts->get($accountId);
 
+            $attachmentPath = null;
+            if (isset($data['attachment']) && $data['attachment'] instanceof UploadedFile) {
+                $attachmentPath = $data['attachment']->store('receipts/'.$user->id, 'local');
+            }
+
             $transaction = Transaction::create([
                 'user_id' => $user->id,
                 'type' => $type,
@@ -60,6 +67,7 @@ class TransactionService
                 'reference' => isset($data['reference']) && trim((string) $data['reference']) !== ''
                     ? trim((string) $data['reference'])
                     : null,
+                'attachment_path' => $attachmentPath,
             ]);
 
             $this->applyBalanceEffects($lockedAccounts, $type, $accountId, $destinationAccountId, $amount, +1);
@@ -130,6 +138,18 @@ class TransactionService
             /** @var Account $newSourceAccount */
             $newSourceAccount = $lockedAccounts->get($newAccountId);
 
+            $oldAttachmentPath = $lockedTx->attachment_path;
+            $newAttachmentPath = $oldAttachmentPath;
+            $shouldDeleteOldFile = false;
+
+            if (isset($data['attachment']) && $data['attachment'] instanceof UploadedFile) {
+                $newAttachmentPath = $data['attachment']->store('receipts/'.$lockedTx->user_id, 'local');
+                $shouldDeleteOldFile = $oldAttachmentPath !== null;
+            } elseif (! empty($data['remove_attachment'])) {
+                $newAttachmentPath = null;
+                $shouldDeleteOldFile = $oldAttachmentPath !== null;
+            }
+
             $lockedTx->update([
                 'type' => $newType,
                 'account_id' => $newAccountId,
@@ -145,7 +165,12 @@ class TransactionService
                 'reference' => array_key_exists('reference', $data)
                     ? (trim((string) ($data['reference'] ?? '')) !== '' ? trim((string) $data['reference']) : null)
                     : $lockedTx->reference,
+                'attachment_path' => $newAttachmentPath,
             ]);
+
+            if ($shouldDeleteOldFile && $oldAttachmentPath !== null) {
+                Storage::disk('local')->delete($oldAttachmentPath);
+            }
 
             return $lockedTx->refresh();
         });
@@ -179,8 +204,14 @@ class TransactionService
                 -1
             );
 
+            $attachmentPath = $lockedTx->attachment_path;
+
             $this->persistAccounts($lockedAccounts);
             $lockedTx->delete();
+
+            if ($attachmentPath !== null) {
+                Storage::disk('local')->delete($attachmentPath);
+            }
         });
     }
 

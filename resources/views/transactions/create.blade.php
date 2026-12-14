@@ -6,7 +6,7 @@
 
 @section('content')
     <div class="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
-        <form method="POST" action="{{ route('transactions.store') }}">
+        <form method="POST" action="{{ route('transactions.store') }}" enctype="multipart/form-data">
             @csrf
             @include('transactions._form')
         </form>

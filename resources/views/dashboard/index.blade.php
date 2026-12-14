@@ -80,6 +80,109 @@
         @endif
     </section>
 
+    {{-- Resumen de presupuestos del mes --}}
+    @if (! empty($budgetSummary['items']))
+        <section class="mt-6">
+            <div class="mb-3 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-base font-semibold text-slate-900">Presupuestos de {{ $budgetSummary['monthLabel'] }}</h2>
+                    @if ($budgetSummary['exceededCount'] > 0)
+                        <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                            {{ $budgetSummary['exceededCount'] }} excedido(s)
+                        </span>
+                    @endif
+                    @if ($budgetSummary['warningCount'] > 0)
+                        <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                            {{ $budgetSummary['warningCount'] }} en alerta
+                        </span>
+                    @endif
+                </div>
+                <a href="{{ route('budgets.index') }}" class="text-xs font-semibold text-teal-700 hover:text-teal-800">Ver presupuestos &rarr;</a>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach (array_slice($budgetSummary['items'], 0, 6) as $item)
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="truncate text-sm font-semibold text-slate-900">{{ $item['budget']->category?->full_name }}</span>
+                            <span class="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $item['status']->badgeClasses() }}">
+                                {{ $item['percentage'] }}%
+                            </span>
+                        </div>
+                        <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full rounded-full {{ $item['status']->barClasses() }}" style="width: {{ $item['barWidth'] }}%"></div>
+                        </div>
+                        <p class="mt-2 text-xs text-slate-600">
+                            {{ \App\Support\Money::format($item['spent'], $item['budget']->currency) }}
+                            de {{ \App\Support\Money::format($item['limit'], $item['budget']->currency) }}
+                        </p>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Próximos pagos y cobros recurrentes (7 días) --}}
+    @if ($upcomingRecurring->isNotEmpty())
+        <section class="mt-6">
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="text-base font-semibold text-slate-900">Próximos recurrentes (7 días)</h2>
+                <a href="{{ route('recurring.index') }}" class="text-xs font-semibold text-teal-700 hover:text-teal-800">Gestionar recurrentes &rarr;</a>
+            </div>
+
+            <div class="divide-y divide-slate-100 rounded-2xl border border-amber-200/80 bg-white shadow-2xs">
+                @foreach ($upcomingRecurring as $rec)
+                    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                        <div class="min-w-0">
+                            <p class="font-semibold text-slate-900">{{ $rec->description }}</p>
+                            <p class="text-xs text-slate-500">
+                                {{ $rec->next_run_date->format('d/m/Y') }} · {{ $rec->account?->name }} · {{ $rec->frequency->label() }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-semibold {{ $rec->type === \App\Enums\TransactionType::Income ? 'text-emerald-700' : 'text-rose-700' }}">
+                                {{ \App\Support\Money::format((string) $rec->amount, $rec->currency) }}
+                            </span>
+                            <form method="POST" action="{{ route('recurring.execute', $rec) }}">
+                                @csrf
+                                <button type="submit" class="rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100">
+                                    Registrar ahora
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Metas de ahorro activas --}}
+    @if ($activeGoals->isNotEmpty())
+        <section class="mt-6">
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="text-base font-semibold text-slate-900">Metas de ahorro</h2>
+                <a href="{{ route('goals.index') }}" class="text-xs font-semibold text-teal-700 hover:text-teal-800">Ver todas las metas &rarr;</a>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3">
+                @foreach ($activeGoals as $goal)
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="truncate text-sm font-semibold text-slate-900">{{ $goal->name }}</span>
+                            <span class="text-xs font-semibold text-slate-600">{{ $goal->progressPercentage() }}%</span>
+                        </div>
+                        <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full rounded-full" style="width: {{ min(100.0, $goal->progressPercentage()) }}%; background-color: {{ $goal->color }}"></div>
+                        </div>
+                        <p class="mt-2 text-xs text-slate-600">
+                            {{ \App\Support\Money::format((string) $goal->current_amount, $goal->currency) }}
+                            de {{ \App\Support\Money::format((string) $goal->target_amount, $goal->currency) }}
+                        </p>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     {{-- Últimos movimientos con filtros --}}
     <section class="mt-8">
         <div class="mb-3 flex items-center justify-between">

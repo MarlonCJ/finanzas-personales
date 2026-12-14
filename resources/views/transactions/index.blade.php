@@ -6,6 +6,18 @@
 
 @section('actions')
     <a
+        href="{{ route('transactions.import.form') }}"
+        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+    >
+        <span>Importar CSV</span>
+    </a>
+    <a
+        href="{{ route('transactions.export', request()->query()) }}"
+        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+    >
+        <span>Exportar CSV</span>
+    </a>
+    <a
         href="{{ route('transactions.create') }}"
         class="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800"
     >
@@ -176,6 +188,17 @@
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3 text-right">
                                     <div class="inline-flex items-center gap-2">
+                                        @if ($tx->attachment_path)
+                                            <a
+                                                href="{{ route('transactions.attachment', $tx) }}"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                title="Ver comprobante"
+                                                class="text-xs font-semibold text-teal-700 hover:underline"
+                                            >
+                                                Adjunto
+                                            </a>
+                                        @endif
                                         <a href="{{ route('transactions.edit', $tx) }}" class="text-xs font-semibold text-slate-600 hover:text-teal-700">Editar</a>
                                         <form method="POST" action="{{ route('transactions.destroy', $tx) }}" onsubmit="return confirm('¿Eliminar este movimiento y revertir su saldo?');">
                                             @csrf

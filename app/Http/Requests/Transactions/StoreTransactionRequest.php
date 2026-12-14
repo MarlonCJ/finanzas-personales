@@ -52,6 +52,7 @@ class StoreTransactionRequest extends FormRequest
             'description' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'reference' => ['nullable', 'string', 'max:100'],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ];
     }
 
@@ -76,6 +77,8 @@ class StoreTransactionRequest extends FormRequest
             'transaction_date.required' => 'Ingresa la fecha del movimiento.',
             'transaction_date.date' => 'Ingresa una fecha válida.',
             'description.required' => 'Ingresa una descripción breve del movimiento.',
+            'attachment.mimes' => 'El comprobante debe ser una imagen (JPG, PNG, WEBP) o un archivo PDF.',
+            'attachment.max' => 'El comprobante no puede superar los 5 MB.',
         ];
     }
 }

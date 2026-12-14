@@ -242,6 +242,39 @@
             </div>
         </div>
 
+        {{-- Comprobante privado (opcional) --}}
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+            <label for="attachment" class="block text-sm font-medium text-slate-700">Comprobante o factura (opcional)</label>
+            <input
+                id="attachment"
+                name="attachment"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                class="mt-1.5 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-teal-700 hover:file:bg-teal-100"
+            >
+            <p class="mt-1 text-xs text-slate-500">Se guarda en disco privado (JPG, PNG, WEBP o PDF · máx. 5 MB).</p>
+            @error('attachment')
+                <p class="mt-1.5 text-xs text-rose-600">{{ $message }}</p>
+            @enderror
+
+            @if ($isEdit && $transaction->attachment_path)
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                    <a
+                        href="{{ route('transactions.attachment', $transaction) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-semibold text-teal-700 hover:underline"
+                    >
+                        Ver comprobante adjunto actual
+                    </a>
+                    <label class="inline-flex items-center gap-1.5 text-rose-700">
+                        <input type="checkbox" name="remove_attachment" value="1" class="h-3.5 w-3.5 rounded border-slate-300 text-rose-600">
+                        <span>Eliminar comprobante actual</span>
+                    </label>
+                </div>
+            @endif
+        </div>
+
         <div class="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
             <a
                 href="{{ route('transactions.index') }}"

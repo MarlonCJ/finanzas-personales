@@ -6,23 +6,29 @@ namespace App\Http\Controllers;
 
 use App\Enums\TransactionType;
 use App\Http\Requests\Transactions\FilterTransactionRequest;
+use App\Http\Requests\Transactions\ImportTransactionsRequest;
 use App\Http\Requests\Transactions\StoreTransactionRequest;
 use App\Http\Requests\Transactions\UpdateTransactionRequest;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\DashboardService;
+use App\Services\TransactionCsvService;
 use App\Services\TransactionService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TransactionController extends Controller
 {
     public function __construct(
         private readonly TransactionService $transactionService,
-        private readonly DashboardService $dashboardService
+        private readonly DashboardService $dashboardService,
+        private readonly TransactionCsvService $csvService
     ) {}
 
     public function index(FilterTransactionRequest $request): View
@@ -67,9 +73,13 @@ class TransactionController extends Controller
 
         /** @var User $user */
         $user = $request->user();
+        $payload = $request->validated();
+        if ($request->hasFile('attachment')) {
+            $payload['attachment'] = $request->file('attachment');
+        }
 
         try {
-            $this->transactionService->create($user, $request->validated());
+            $this->transactionService->create($user, $payload);
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
@@ -98,8 +108,14 @@ class TransactionController extends Controller
     {
         Gate::authorize('update', $transaction);
 
+        $payload = $request->validated();
+        $payload['remove_attachment'] = $request->boolean('remove_attachment');
+        if ($request->hasFile('attachment')) {
+            $payload['attachment'] = $request->file('attachment');
+        }
+
         try {
-            $this->transactionService->update($transaction, $request->validated());
+            $this->transactionService->update($transaction, $payload);
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
@@ -124,5 +140,60 @@ class TransactionController extends Controller
         return redirect()
             ->route('transactions.index')
             ->with('status', 'Movimiento eliminado y saldo revertido correctamente.');
+    }
+
+    public function attachment(Transaction $transaction): StreamedResponse
+    {
+        Gate::authorize('view', $transaction);
+
+        if ($transaction->attachment_path === null || ! Storage::disk('local')->exists($transaction->attachment_path)) {
+            abort(404, 'El comprobante no existe.');
+        }
+
+        return Storage::disk('local')->response($transaction->attachment_path);
+    }
+
+    public function export(FilterTransactionRequest $request): StreamedResponse
+    {
+        Gate::authorize('viewAny', Transaction::class);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->csvService->streamExport($user, $request->validated());
+    }
+
+    public function template(): StreamedResponse
+    {
+        Gate::authorize('create', Transaction::class);
+
+        return $this->csvService->streamTemplate();
+    }
+
+    public function importForm(): View
+    {
+        Gate::authorize('create', Transaction::class);
+
+        return view('transactions.import');
+    }
+
+    public function import(ImportTransactionsRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', Transaction::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        /** @var UploadedFile $file */
+        $file = $request->file('csv_file');
+
+        try {
+            $count = $this->csvService->importFromFile($user, $file);
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('transactions.index')
+            ->with('status', "Se importaron {$count} movimientos correctamente y se actualizaron los saldos.");
     }
 }

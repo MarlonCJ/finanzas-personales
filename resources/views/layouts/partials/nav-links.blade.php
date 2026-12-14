@@ -20,6 +20,34 @@
     </a>
 @endif
 
+@if (Route::has('budgets.index'))
+    <a href="{{ route('budgets.index') }}" class="{{ $linkClass(request()->routeIs('budgets.*')) }}">
+        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
+        </svg>
+        <span>Presupuestos</span>
+    </a>
+@endif
+
+@if (Route::has('recurring.index'))
+    <a href="{{ route('recurring.index') }}" class="{{ $linkClass(request()->routeIs('recurring.*')) }}">
+        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+        </svg>
+        <span>Recurrentes</span>
+    </a>
+@endif
+
+@if (Route::has('goals.index'))
+    <a href="{{ route('goals.index') }}" class="{{ $linkClass(request()->routeIs('goals.*')) }}">
+        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        <span>Metas de ahorro</span>
+    </a>
+@endif
+
 @if (Route::has('accounts.index'))
     <a href="{{ route('accounts.index') }}" class="{{ $linkClass(request()->routeIs('accounts.*')) }}">
         <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
