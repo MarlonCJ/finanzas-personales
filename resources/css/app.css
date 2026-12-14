@@ -10,6 +10,106 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+:root {
+    --brand-50: #f0fdfa;
+    --brand-100: #ccfbf1;
+    --brand-600: #0d9488;
+    --brand-700: #0f766e;
+    --brand-800: #115e59;
+}
+
 [x-cloak] {
     display: none !important;
+}
+
+/* Color de acento dinámico en toda la plataforma */
+.bg-teal-700 { background-color: var(--brand-700) !important; }
+.hover\:bg-teal-800:hover { background-color: var(--brand-800) !important; }
+.bg-teal-600 { background-color: var(--brand-600) !important; }
+.bg-teal-50 { background-color: var(--brand-50) !important; }
+.hover\:bg-teal-100:hover { background-color: var(--brand-100) !important; }
+.text-teal-700 { color: var(--brand-700) !important; }
+.hover\:text-teal-800:hover, .hover\:text-teal-700:hover { color: var(--brand-800) !important; }
+.border-teal-600, .focus\:border-teal-600:focus { border-color: var(--brand-600) !important; }
+.text-teal-600 { color: var(--brand-600) !important; }
+
+/* Tema oscuro global */
+html.dark {
+    background-color: #0f172a;
+    color-scheme: dark;
+}
+html.dark body {
+    background-color: #0f172a;
+    color: #f1f5f9;
+}
+html.dark .bg-white {
+    background-color: #1e293b !important;
+}
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70 {
+    background-color: #0f172a !important;
+}
+html.dark .bg-slate-100 {
+    background-color: #334155 !important;
+}
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-slate-100,
+html.dark .divide-slate-200 > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child) {
+    border-color: #334155 !important;
+}
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+    color: #f8fafc !important;
+}
+html.dark .text-slate-700 {
+    color: #e2e8f0 !important;
+}
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+    color: #94a3b8 !important;
+}
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+html.dark select,
+html.dark textarea {
+    background-color: #0f172a !important;
+    color: #f8fafc !important;
+    border-color: #475569 !important;
+}
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover {
+    background-color: #334155 !important;
+}
+
+/* Densidad compacta */
+html[data-density="compact"] main {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+}
+html[data-density="compact"] table th,
+html[data-density="compact"] table td {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+}
+html[data-density="compact"] .p-5,
+html[data-density="compact"] .p-6 {
+    padding: 0.95rem;
+}
+
+/* Modo privacidad (difumina cifras monetarias en pantalla hasta pasar el cursor) */
+html[data-privacy="1"] .text-2xl.font-bold,
+html[data-privacy="1"] .text-3xl.font-bold,
+html[data-privacy="1"] .text-lg.font-bold,
+html[data-privacy="1"] td.text-right.font-semibold {
+    filter: blur(6px);
+    transition: filter 0.15s ease;
+    user-select: none;
+}
+html[data-privacy="1"] .text-2xl.font-bold:hover,
+html[data-privacy="1"] .text-3xl.font-bold:hover,
+html[data-privacy="1"] .text-lg.font-bold:hover,
+html[data-privacy="1"] td.text-right.font-semibold:hover {
+    filter: blur(0);
 }

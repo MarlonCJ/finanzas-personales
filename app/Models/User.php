@@ -7,6 +7,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -22,6 +23,7 @@ class User extends Authenticatable
         'name',
         'email',
         'default_currency',
+        'avatar_path',
         'password',
     ];
 
@@ -90,5 +92,18 @@ class User extends Authenticatable
     public function savingsGoals(): HasMany
     {
         return $this->hasMany(SavingsGoal::class);
+    }
+
+    /**
+     * @return HasOne<UserSetting, $this>
+     */
+    public function setting(): HasOne
+    {
+        return $this->hasOne(UserSetting::class);
+    }
+
+    public function effectiveSetting(): UserSetting
+    {
+        return $this->setting ?? new UserSetting(UserSetting::defaults());
     }
 }

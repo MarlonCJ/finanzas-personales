@@ -11,6 +11,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\SavingsGoalController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -83,6 +84,14 @@ Route::middleware('auth')->group(function (): void {
         ->except(['show'])
         ->parameters(['categorias' => 'category'])
         ->names('categories');
+
+    Route::get('/configuracion', [SettingsController::class, 'edit'])->name('settings.edit');
+    Route::put('/configuracion', [SettingsController::class, 'update'])->name('settings.update');
+    Route::get('/configuracion/avatar', [SettingsController::class, 'avatar'])->name('settings.avatar.show');
+    Route::post('/configuracion/avatar', [SettingsController::class, 'updateAvatar'])->name('settings.avatar.update');
+    Route::delete('/configuracion/avatar', [SettingsController::class, 'destroyAvatar'])->name('settings.avatar.destroy');
+    Route::post('/configuracion/tutorial/completar', [SettingsController::class, 'completeTutorial'])->name('settings.tutorial.complete');
+    Route::post('/configuracion/tutorial/reiniciar', [SettingsController::class, 'resetTutorial'])->name('settings.tutorial.reset');
 
     Route::get('/perfil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/perfil', [ProfileController::class, 'update'])->name('profile.update');

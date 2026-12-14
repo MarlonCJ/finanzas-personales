@@ -23,7 +23,11 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard'));
+        $landing = $request->user()?->effectiveSetting()->default_landing_route ?? 'dashboard';
+        $allowed = array_keys(\App\Models\UserSetting::landingRouteOptions());
+        $targetRoute = in_array($landing, $allowed, true) ? $landing : 'dashboard';
+
+        return redirect()->intended(route($targetRoute));
     }
 
     public function destroy(Request $request): RedirectResponse
