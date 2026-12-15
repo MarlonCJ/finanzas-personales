@@ -40,4 +40,4 @@ echo   (No cierres esta ventana mientras uses la aplicacion)
 echo.
 
 start "" "http://127.0.0.1:8000/instalar"
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --host=127.0.0.1 --port=8000 --no-reload

@@ -36,7 +36,7 @@ class InstallerController extends Controller
         }
 
         $homeDir = $_SERVER['USERPROFILE'] ?? $_SERVER['HOME'] ?? base_path();
-        $defaultDataDir = rtrim((string) $homeDir, '/\\').DIRECTORY_SEPARATOR.'FinanzasPersonalesDatos';
+        $defaultDataDir = rtrim((string) $homeDir, '/\\').DIRECTORY_SEPARATOR.'Documents'.DIRECTORY_SEPARATOR.'FinanzasPersonales';
 
         return view('installer.index', [
             'requirements' => $this->installerService->checkRequirements(),
@@ -66,6 +66,28 @@ class InstallerController extends Controller
         return response()->json($result, $result['ok'] ? 200 : 422);
     }
 
+    public function pickFolder(Request $request): JsonResponse
+    {
+        if ($this->installerService->isInstalled() && ! Auth::check()) {
+            abort(404);
+        }
+
+        $current = $request->string('current_path')->value();
+        $selected = $this->installerService->pickNativeFolder($current !== '' ? $current : null);
+
+        if ($selected === null) {
+            return response()->json([
+                'selected' => false,
+                'message' => 'No se seleccionó ninguna carpeta.',
+            ]);
+        }
+
+        return response()->json([
+            'selected' => true,
+            'path' => $selected,
+        ]);
+    }
+
     public function run(RunInstallerRequest $request): RedirectResponse
     {
         if ($this->installerService->isInstalled()) {
@@ -73,6 +95,7 @@ class InstallerController extends Controller
         }
 
         $payload = $request->validated();
+        $payload['create_desktop_shortcut'] = $request->boolean('create_desktop_shortcut');
         if ($request->hasFile('backup_file')) {
             $payload['backup_file'] = $request->file('backup_file');
         }
@@ -91,8 +114,25 @@ class InstallerController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()
-            ->route('dashboard')
-            ->with('status', '¡Instalación completada con éxito! Tu plataforma de Finanzas Personales está lista.');
+        $request->session()->put('installer_completed_summary', [
+            'user_name' => $user->name,
+            'user_email' => $user->email,
+            'data_directory' => (string) ($payload['data_directory'] ?? database_path()),
+            'desktop_shortcut' => (bool) $payload['create_desktop_shortcut'],
+        ]);
+
+        return redirect()->route('installer.complete');
+    }
+
+    public function complete(Request $request): View|RedirectResponse
+    {
+        $summary = $request->session()->get('installer_completed_summary');
+        if (! is_array($summary) || ! Auth::check()) {
+            return redirect()->route('dashboard');
+        }
+
+        return view('installer.complete', [
+            'summary' => $summary,
+        ]);
     }
 }

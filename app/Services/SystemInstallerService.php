@@ -24,7 +24,22 @@ class SystemInstallerService
 
     public function isInstalled(): bool
     {
-        return file_exists($this->lockFilePath());
+        if (! file_exists($this->lockFilePath())) {
+            return false;
+        }
+
+        // Auto-recuperación: si el usuario borró la carpeta de datos SQLite, limpiar el lock
+        // para permitir reinstalar sin errores 500.
+        if (! app()->runningUnitTests() && config('database.default') === 'sqlite') {
+            $dbPath = (string) config('database.connections.sqlite.database', '');
+            if ($dbPath !== '' && $dbPath !== ':memory:' && ! file_exists($dbPath)) {
+                @unlink($this->lockFilePath());
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -159,16 +174,28 @@ class SystemInstallerService
 
         if ($writeEnv && ! app()->runningUnitTests()) {
             $this->configureRuntimeAndEnv($driver, $data);
-            Artisan::call('migrate', ['--force' => true]);
+
+            try {
+                Artisan::call('migrate', ['--force' => true]);
+            } catch (Throwable $exception) {
+                // Si quedó una base SQLite a medio migrar de un intento previo sin usuarios, reiniciar limpiamente
+                if ($driver === 'sqlite' && str_contains($exception->getMessage(), 'already exists')) {
+                    Artisan::call('migrate:fresh', ['--force' => true]);
+                } else {
+                    throw $exception;
+                }
+            }
         }
 
         $user = DB::transaction(function () use ($data, $categorySeeder, $settingsService): User {
-            $user = User::create([
-                'name' => trim((string) $data['admin_name']),
-                'email' => mb_strtolower(trim((string) $data['admin_email'])),
-                'default_currency' => (string) ($data['default_currency'] ?? 'COP'),
-                'password' => (string) $data['admin_password'],
-            ]);
+            $user = User::updateOrCreate(
+                ['email' => mb_strtolower(trim((string) $data['admin_email']))],
+                [
+                    'name' => trim((string) $data['admin_name']),
+                    'default_currency' => (string) ($data['default_currency'] ?? 'COP'),
+                    'password' => (string) $data['admin_password'],
+                ]
+            );
 
             $categorySeeder->seedForUser($user);
 
@@ -188,7 +215,253 @@ class SystemInstallerService
 
         $this->markAsInstalled($driver);
 
+        if (! app()->runningUnitTests()) {
+            if (! empty($data['create_desktop_shortcut'])) {
+                $this->createDesktopShortcut();
+            }
+            $this->registerWindowsControlPanel();
+        }
+
         return $user;
+    }
+
+    /**
+     * Ejecuta un script PowerShell de forma segura mediante -EncodedCommand (UTF-16LE Base64)
+     * evitando cualquier corrupción de comillas o acentos en Windows.
+     */
+    private function runPowerShell(string $script, bool $sta = false): string
+    {
+        $fullScript = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;\n".$script;
+        $encoded = base64_encode(mb_convert_encoding($fullScript, 'UTF-16LE', 'UTF-8'));
+        $staFlag = $sta ? '-STA ' : '';
+
+        return trim((string) shell_exec("powershell -NoProfile {$staFlag}-EncodedCommand {$encoded}"));
+    }
+
+    /**
+     * Abre el selector nativo de carpetas del sistema operativo siempre al frente (TopMost).
+     */
+    public function pickNativeFolder(?string $initialDir = null): ?string
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $safeInitial = str_replace("'", "''", (string) ($initialDir ?? ''));
+            $selectedPathLine = ($safeInitial !== '' && is_dir($safeInitial))
+                ? "\$f.SelectedPath = '{$safeInitial}'"
+                : '';
+
+            $psScript = <<<PS
+Add-Type -AssemblyName System.Windows.Forms
+\$owner = New-Object System.Windows.Forms.Form
+\$owner.TopMost = \$true
+\$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+\$f = New-Object System.Windows.Forms.FolderBrowserDialog
+\$f.Description = 'Selecciona la carpeta donde deseas guardar tus datos de Finanzas Personales'
+\$f.ShowNewFolderButton = \$true
+{$selectedPathLine}
+if (\$f.ShowDialog(\$owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+    Write-Output \$f.SelectedPath
+}
+\$owner.Dispose()
+PS;
+
+            $output = $this->runPowerShell($psScript, true);
+
+            return $output !== '' ? $output : null;
+        }
+
+        if (PHP_OS_FAMILY === 'Darwin') {
+            $output = trim((string) shell_exec('osascript -e \'POSIX path of (choose folder with prompt "Selecciona la carpeta para guardar tus datos")\' 2>/dev/null'));
+
+            return $output !== '' ? rtrim($output, '/') : null;
+        }
+
+        // Linux (zenity o kdialog)
+        $output = trim((string) shell_exec('zenity --file-selection --directory --title="Seleccionar carpeta de datos" 2>/dev/null || kdialog --getexistingdirectory ~ 2>/dev/null'));
+
+        return $output !== '' ? rtrim($output, '/') : null;
+    }
+
+    /**
+     * Crea un acceso directo en el Escritorio con el ícono oficial de Finanzas Personales.
+     */
+    public function createDesktopShortcut(): bool
+    {
+        try {
+            $parentDir = dirname(base_path());
+
+            if (PHP_OS_FAMILY === 'Windows') {
+                $vbsLauncher = base_path('bin'.DIRECTORY_SEPARATOR.'abrir-windows.vbs');
+                $launcher = file_exists($vbsLauncher)
+                    ? $vbsLauncher
+                    : base_path('instalar-windows.bat');
+
+                $iconPath = public_path('icons'.DIRECTORY_SEPARATOR.'app.ico');
+                $launcherEsc = str_replace("'", "''", $launcher);
+                $workDirEsc = str_replace("'", "''", dirname($launcher));
+                $iconEsc = str_replace("'", "''", $iconPath);
+
+                $ps = <<<PS
+\$Wsh = New-Object -ComObject WScript.Shell
+\$Desktop = [Environment]::GetFolderPath('Desktop')
+\$Shortcut = \$Wsh.CreateShortcut((Join-Path \$Desktop 'Finanzas Personales.lnk'))
+\$Shortcut.TargetPath = '{$launcherEsc}'
+\$Shortcut.WorkingDirectory = '{$workDirEsc}'
+\$Shortcut.IconLocation = '{$iconEsc},0'
+\$Shortcut.Description = 'Abrir Finanzas Personales'
+\$Shortcut.Save()
+PS;
+
+                $this->runPowerShell($ps);
+
+                return true;
+            }
+
+            $home = (string) ($_SERVER['HOME'] ?? '');
+            if ($home === '') {
+                return false;
+            }
+
+            $desktopDir = $home.'/Desktop';
+            if (! is_dir($desktopDir)) {
+                return false;
+            }
+
+            if (PHP_OS_FAMILY === 'Darwin') {
+                $launcher = file_exists($parentDir.'/macOS/Instalar-o-Abrir.command')
+                    ? $parentDir.'/macOS/Instalar-o-Abrir.command'
+                    : base_path('instalar-mac-linux.sh');
+                $target = $desktopDir.'/Finanzas Personales.command';
+                file_put_contents($target, "#!/usr/bin/env bash\nexec \"{$launcher}\"\n");
+                @chmod($target, 0755);
+
+                return true;
+            }
+
+            // Linux .desktop con ícono PNG personalizado
+            $launcher = file_exists($parentDir.'/Linux/instalar-o-abrir.sh')
+                ? $parentDir.'/Linux/instalar-o-abrir.sh'
+                : base_path('instalar-mac-linux.sh');
+            $iconPng = public_path('icons/icon-192.png');
+            $target = $desktopDir.'/FinanzasPersonales.desktop';
+            $entry = "[Desktop Entry]\nType=Application\nName=Finanzas Personales\nExec=bash \"{$launcher}\"\nIcon={$iconPng}\nTerminal=false\nCategories=Office;Finance;\n";
+            file_put_contents($target, $entry);
+            @chmod($target, 0755);
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Registra la aplicación en "Panel de control -> Programas y características" de Windows (HKCU, sin requerir Admin).
+     */
+    public function registerWindowsControlPanel(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows' || app()->runningUnitTests()) {
+            return;
+        }
+
+        try {
+            $parentDir = dirname(base_path());
+            $binUninstaller = base_path('bin'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
+            $installLocation = file_exists($binUninstaller) ? $parentDir : base_path();
+            $uninstaller = file_exists($binUninstaller)
+                ? $binUninstaller
+                : base_path('distribucion'.DIRECTORY_SEPARATOR.'FinanzasPersonales'.DIRECTORY_SEPARATOR.'sistema'.DIRECTORY_SEPARATOR.'bin'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
+            $iconPath = public_path('icons'.DIRECTORY_SEPARATOR.'app.ico');
+
+            $installEsc = str_replace("'", "''", $installLocation);
+            $uninstallCmdEsc = str_replace("'", "''", 'cmd.exe /c "'.$uninstaller.'"');
+            $iconEsc = str_replace("'", "''", $iconPath);
+
+            $ps = <<<PS
+\$RegPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FinanzasPersonales'
+New-Item -Path \$RegPath -Force | Out-Null
+Set-ItemProperty -Path \$RegPath -Name 'DisplayName' -Value 'Finanzas Personales'
+Set-ItemProperty -Path \$RegPath -Name 'DisplayVersion' -Value '1.0.0'
+Set-ItemProperty -Path \$RegPath -Name 'Publisher' -Value 'Finanzas Personales'
+Set-ItemProperty -Path \$RegPath -Name 'DisplayIcon' -Value '{$iconEsc}'
+Set-ItemProperty -Path \$RegPath -Name 'InstallLocation' -Value '{$installEsc}'
+Set-ItemProperty -Path \$RegPath -Name 'UninstallString' -Value '{$uninstallCmdEsc}'
+Set-ItemProperty -Path \$RegPath -Name 'NoModify' -Value 1 -Type DWord
+Set-ItemProperty -Path \$RegPath -Name 'NoRepair' -Value 1 -Type DWord
+PS;
+            $this->runPowerShell($ps);
+        } catch (Throwable) {
+            // No bloquear la instalación si el registro estuviera restringido
+        }
+    }
+
+    /**
+     * Elimina la entrada del Panel de control de Windows.
+     */
+    public function unregisterWindowsControlPanel(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows' || app()->runningUnitTests()) {
+            return;
+        }
+
+        try {
+            $ps = <<<'PS'
+$RegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FinanzasPersonales'
+if (Test-Path $RegPath) { Remove-Item -Path $RegPath -Recurse -Force }
+PS;
+            $this->runPowerShell($ps);
+        } catch (Throwable) {
+        }
+    }
+
+    /**
+     * Elimina el acceso directo del Escritorio en Windows, macOS o Linux.
+     */
+    public function removeDesktopShortcut(): void
+    {
+        if (app()->runningUnitTests()) {
+            return;
+        }
+
+        try {
+            if (PHP_OS_FAMILY === 'Windows') {
+                $ps = <<<'PS'
+$Desktop = [Environment]::GetFolderPath('Desktop')
+$lnk = Join-Path $Desktop 'Finanzas Personales.lnk'
+if (Test-Path $lnk) { Remove-Item $lnk -Force }
+PS;
+                $this->runPowerShell($ps);
+
+                return;
+            }
+
+            $home = (string) ($_SERVER['HOME'] ?? '');
+            if ($home === '') {
+                return;
+            }
+
+            @unlink($home.'/Desktop/Finanzas Personales.command');
+            @unlink($home.'/Desktop/FinanzasPersonales.desktop');
+        } catch (Throwable) {
+            // Ignorar si ya fue eliminado manualmente
+        }
+    }
+
+    /**
+     * Desinstala la configuración actual: elimina acceso directo, entrada de Panel de Control, lock y opcionalmente los datos SQLite.
+     */
+    public function uninstall(bool $deleteLocalDatabase = false): void
+    {
+        $this->removeDesktopShortcut();
+        $this->unregisterWindowsControlPanel();
+
+        if ($deleteLocalDatabase && ! app()->runningUnitTests() && config('database.default') === 'sqlite') {
+            $dbPath = (string) config('database.connections.sqlite.database', '');
+            DB::disconnect('sqlite');
+            if ($dbPath !== '' && $dbPath !== ':memory:' && file_exists($dbPath)) {
+                @unlink($dbPath);
+            }
+        }
+
+        @unlink($this->lockFilePath());
     }
 
     public function markAsInstalled(string $driver = 'sqlite'): void
@@ -231,15 +504,19 @@ class SystemInstallerService
                 touch($sqlitePath);
             }
 
+            // Usar barras normales (/) en .env para evitar secuencias de escape de Dotenv en Windows (ej. \f)
+            $envSafePath = str_replace('\\', '/', $sqlitePath);
+
             $this->updateEnvValues([
                 'APP_NAME' => '"'.str_replace('"', '', trim((string) ($data['app_name'] ?? 'Finanzas Personales'))).'"',
                 'DB_CONNECTION' => 'sqlite',
-                'DB_DATABASE' => '"'.str_replace('"', '', $sqlitePath).'"',
+                'DB_DATABASE' => '"'.str_replace('"', '', $envSafePath).'"',
             ]);
 
             Config::set('database.default', 'sqlite');
-            Config::set('database.connections.sqlite.database', $sqlitePath);
+            Config::set('database.connections.sqlite.database', $envSafePath);
             DB::purge('sqlite');
+            DB::reconnect('sqlite');
 
             return;
         }

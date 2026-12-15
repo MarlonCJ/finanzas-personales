@@ -44,9 +44,22 @@
         sidebarCollapsed: {{ $uiSetting->sidebar_collapsed ? 'true' : 'false' }},
         privacyMode: {{ $uiSetting->hide_balances ? 'true' : 'false' }},
         canInstallPwa: false,
+        isMobileDevice: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''),
+        isFullscreen: false,
         togglePrivacy() {
             this.privacyMode = !this.privacyMode;
             document.documentElement.setAttribute('data-privacy', this.privacyMode ? '1' : '0');
+        },
+        async toggleFullscreen() {
+            try {
+                if (!document.fullscreenElement) {
+                    await document.documentElement.requestFullscreen();
+                    this.isFullscreen = true;
+                } else {
+                    await document.exitFullscreen();
+                    this.isFullscreen = false;
+                }
+            } catch (e) {}
         },
         async installPwa() {
             if (!window.__pwaInstallPrompt) return;
@@ -58,6 +71,7 @@
     }"
     @pwa-install-available.window="canInstallPwa = true"
     @pwa-installed.window="canInstallPwa = false"
+    @fullscreenchange.document="isFullscreen = !!document.fullscreenElement"
 >
     <div class="min-h-full">
         {{-- Mobile drawer overlay --}}
@@ -95,6 +109,18 @@
                 </nav>
 
                 <div class="border-t border-slate-800 p-4">
+                    <button
+                        type="button"
+                        x-show="canInstallPwa && isMobileDevice"
+                        x-cloak
+                        @click="installPwa()"
+                        class="mb-3 flex w-full items-center justify-center gap-2 rounded-lg bg-teal-600/20 px-3 py-2 text-xs font-semibold text-teal-300 transition hover:bg-teal-600/30 hover:text-white"
+                    >
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                        </svg>
+                        <span>Instalar en este celular</span>
+                    </button>
                     <div class="mb-3 flex items-center gap-2.5">
                         @if ($avatarUrl)
                             <img src="{{ $avatarUrl }}" alt="Avatar" class="h-9 w-9 rounded-full object-cover ring-2 ring-slate-700">
@@ -149,21 +175,23 @@
                 @include('layouts.partials.nav-links')
             </nav>
 
-            {{-- Accesos rápidos inferiores: Instalar App (PWA) + Privacidad + Guía rápida --}}
+            {{-- Accesos rápidos inferiores: Pantalla completa + Privacidad + Guía rápida --}}
             <div class="border-t border-slate-800 px-3 py-2.5 space-y-1">
                 <button
                     type="button"
-                    x-show="canInstallPwa"
-                    x-cloak
-                    @click="installPwa()"
-                    class="flex w-full items-center gap-3 rounded-lg bg-teal-600/20 px-3 py-2 text-xs font-semibold text-teal-300 transition hover:bg-teal-600/30 hover:text-white"
-                    title="Instalar aplicación en este dispositivo"
+                    @click="toggleFullscreen()"
+                    class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                    title="Activar / salir de pantalla completa"
                 >
-                    <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    <svg x-show="!isFullscreen" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
                     </svg>
-                    <span x-show="!sidebarCollapsed">Instalar aplicación</span>
+                    <svg x-show="isFullscreen" x-cloak class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25" />
+                    </svg>
+                    <span x-show="!sidebarCollapsed" x-text="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"></span>
                 </button>
+
                 <button
                     type="button"
                     @click="togglePrivacy()"
@@ -253,6 +281,7 @@
                     </div>
                 @endif
 
+                <x-drive-sync-alert />
                 <x-flash-messages />
 
                 @yield('content')

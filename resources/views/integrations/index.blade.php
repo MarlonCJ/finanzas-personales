@@ -218,12 +218,34 @@
 
             {{-- Alternativa en la Nube (Google Drive) --}}
             <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
-                <div>
-                    <h3 class="text-sm font-semibold text-slate-900">2. Copia de seguridad y sincronización con Google Drive</h3>
-                    <p class="mt-0.5 text-xs text-slate-500">Guarda tu respaldo en Google Drive y restáuralo en cualquier PC nueva con un solo clic.</p>
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-900">2. Sincronización remota y respaldo en Google Drive</h3>
+                        <p class="mt-0.5 text-xs text-slate-500">Actualiza tus movimientos entre PC, Android y iPhone descargando o subiendo tu estado en un clic.</p>
+                    </div>
+                    @if ($integration?->last_drive_sync_at)
+                        <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            Sync: {{ $integration->last_drive_sync_at->diffForHumans() }}
+                        </span>
+                    @endif
                 </div>
 
                 <div class="grid gap-2.5 sm:grid-cols-2">
+                    <form
+                        method="POST"
+                        action="{{ route('integrations.sync.pull-latest') }}"
+                        onsubmit="return confirm('¿Descargar la copia más reciente desde Google Drive y actualizar tus movimientos en este dispositivo?');"
+                    >
+                        @csrf
+                        <button
+                            type="submit"
+                            @disabled(! $isConnected)
+                            class="w-full rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition {{ $isConnected ? 'bg-teal-700 hover:bg-teal-800' : 'cursor-not-allowed bg-slate-400' }}"
+                        >
+                            Actualizar desde Drive (última copia)
+                        </button>
+                    </form>
+
                     <form method="POST" action="{{ route('integrations.state.upload-drive') }}">
                         @csrf
                         <button
@@ -231,15 +253,30 @@
                             @disabled(! $isConnected)
                             class="w-full rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition {{ $isConnected ? 'bg-slate-900 hover:bg-slate-800' : 'cursor-not-allowed bg-slate-400' }}"
                         >
-                            Guardar estado en Drive
+                            Subir mis cambios a Drive
+                        </button>
+                    </form>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                    <form method="POST" action="{{ route('integrations.sync.toggle') }}" class="flex items-center gap-2.5">
+                        @csrf
+                        <input type="hidden" name="remote_sync_enabled" value="{{ ($integration?->remote_sync_enabled ?? true) ? '0' : '1' }}">
+                        <button
+                            type="submit"
+                            @disabled(! $isConnected)
+                            class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition {{ $isConnected ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400' }}"
+                        >
+                            <span class="h-2.5 w-2.5 rounded-full {{ ($integration?->remote_sync_enabled ?? true) && $isConnected ? 'bg-emerald-500' : 'bg-slate-300' }}"></span>
+                            {{ ($integration?->remote_sync_enabled ?? true) ? 'Alerta al iniciar sesión: Activa' : 'Alerta al iniciar sesión: Inactiva' }}
                         </button>
                     </form>
 
                     <a
                         href="{{ $isConnected ? route('integrations.index', ['buscar_drive' => 1]) : '#' }}"
-                        class="inline-flex items-center justify-center rounded-xl border px-4 py-2.5 text-xs font-semibold transition {{ $isConnected ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'pointer-events-none border-slate-200 bg-slate-100 text-slate-400' }}"
+                        class="inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition {{ $isConnected ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'pointer-events-none border-slate-200 bg-slate-100 text-slate-400' }}"
                     >
-                        Buscar copias en Drive
+                        Ver y descargar copias en Drive
                     </a>
                 </div>
 
@@ -255,28 +292,93 @@
                         @else
                             <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
                                 @foreach ($remoteStateBackups as $file)
-                                    <li class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                                        <div class="min-w-0">
+                                    <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                                        <div class="min-w-0 flex-1">
                                             <p class="truncate font-semibold text-slate-900">{{ $file['name'] }}</p>
                                             <p class="text-[11px] text-slate-500">{{ number_format($file['size'] / 1024, 1) }} KB</p>
                                         </div>
-                                        <form
-                                            method="POST"
-                                            action="{{ route('integrations.state.restore-drive') }}"
-                                            onsubmit="return confirm('¿Restaurar este PC con la copia de Google Drive? Se reemplazará el estado financiero local actual.');"
-                                        >
-                                            @csrf
-                                            <input type="hidden" name="google_file_id" value="{{ $file['id'] }}">
-                                            <button type="submit" class="shrink-0 rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100">
-                                                Restaurar aquí
-                                            </button>
-                                        </form>
+                                        <div class="flex shrink-0 items-center gap-1.5">
+                                            <a
+                                                href="{{ route('integrations.state.download-drive', ['googleFileId' => $file['id']]) }}"
+                                                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Descargar (.json)
+                                            </a>
+                                            <form
+                                                method="POST"
+                                                action="{{ route('integrations.state.restore-drive') }}"
+                                                onsubmit="return confirm('¿Actualizar este dispositivo con la copia de Google Drive? Se reemplazará el estado financiero local actual.');"
+                                            >
+                                                @csrf
+                                                <input type="hidden" name="google_file_id" value="{{ $file['id'] }}">
+                                                <button type="submit" class="rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100">
+                                                    Actualizar aquí
+                                                </button>
+                                            </form>
+                                        </div>
                                     </li>
                                 @endforeach
                             </ul>
                         @endif
                     </div>
                 @endif
+            </div>
+        </div>
+    </section>
+
+    {{-- Panel 1.8: Acceso e instalación en Móviles (Android e iPhone) --}}
+    <section
+        x-data="{
+            copiedMobileUrl: false,
+            copyMobileUrl() {
+                navigator.clipboard.writeText(@js($mobileAccessUrl));
+                this.copiedMobileUrl = true;
+                setTimeout(() => this.copiedMobileUrl = false, 2000);
+            }
+        }"
+        class="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs"
+    >
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Instalar y usar en Android o iPhone</h2>
+                <p class="mt-1 text-xs text-slate-500">
+                    Usa Finanzas Personales como aplicación en tu celular y sincroniza tus movimientos con tu PC a través de Google Drive.
+                </p>
+            </div>
+            <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">Android · iPhone (iOS)</span>
+        </div>
+
+        <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <span class="text-xs font-medium text-slate-600">Dirección para abrir desde tu celular (misma red Wi-Fi):</span>
+            <code class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-slate-900">{{ $mobileAccessUrl }}</code>
+            <button
+                type="button"
+                @click="copyMobileUrl()"
+                class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-800"
+            >
+                <span x-text="copiedMobileUrl ? '¡Enlace copiado!' : 'Copiar enlace'"></span>
+            </button>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-700">
+                <p class="font-semibold text-slate-900">En Android (Chrome / Edge)</p>
+                <ol class="mt-2 list-decimal space-y-1.5 pl-4">
+                    <li>Conecta tu celular al mismo Wi-Fi que tu PC (o abre tu dirección web remota) y entra al enlace de arriba.</li>
+                    <li>Inicia sesión con tu usuario y contraseña.</li>
+                    <li>Toca el menú <strong>⋮</strong> (arriba a la derecha) y elige <strong>Instalar aplicación</strong> o <strong>Añadir a pantalla de inicio</strong>.</li>
+                    <li>Se creará el ícono de Finanzas Personales en tu celular como una app nativa.</li>
+                </ol>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-700">
+                <p class="font-semibold text-slate-900">En iPhone / iPad (Safari)</p>
+                <ol class="mt-2 list-decimal space-y-1.5 pl-4">
+                    <li>Abre <strong>Safari</strong> en tu iPhone y entra al enlace de arriba.</li>
+                    <li>Inicia sesión con tu usuario y contraseña.</li>
+                    <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba en la barra inferior).</li>
+                    <li>Selecciona <strong>Agregar a inicio</strong> y pulsa <strong>Agregar</strong>.</li>
+                </ol>
             </div>
         </div>
     </section>

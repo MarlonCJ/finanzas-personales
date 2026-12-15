@@ -57,6 +57,7 @@ class GoogleIntegrationController extends Controller
             'integration' => $integration,
             'isConfigured' => $this->oauthService->isConfigured($user),
             'redirectUri' => $this->oauthService->redirectUri(),
+            'mobileAccessUrl' => $this->detectMobileAccessUrl($request),
             'remoteStateBackups' => $remoteStateBackups,
             'remoteSearchPerformed' => $request->boolean('buscar_drive'),
             'remoteError' => $remoteError,
@@ -321,8 +322,113 @@ class GoogleIntegrationController extends Controller
                 ->with('error', $exception->getMessage());
         }
 
+        $request->session()->forget('show_drive_sync_prompt');
+
         return redirect()
             ->route('dashboard')
             ->with('status', "Estado restaurado desde Google Drive: {$stats['accounts']} cuentas, {$stats['categories']} categorías y {$stats['transactions']} movimientos.");
+    }
+
+    public function downloadDriveBackupFile(Request $request, string $googleFileId): Response|RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $file = $this->driveBackupService->downloadStateBackupFile($user, $googleFileId);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return response($file['content'], 200, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$file['fileName'].'"',
+            'Content-Length' => (string) $file['sizeBytes'],
+        ]);
+    }
+
+    public function syncLatestFromDrive(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $result = $this->driveBackupService->syncLatestFromDrive($user);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->back()
+                ->with('error', $exception->getMessage());
+        }
+
+        $request->session()->forget('show_drive_sync_prompt');
+        $stats = $result['stats'];
+
+        return redirect()
+            ->route('dashboard')
+            ->with(
+                'status',
+                "Base de datos sincronizada desde Google Drive ({$result['fileName']}): {$stats['accounts']} cuentas, {$stats['categories']} categorías y {$stats['transactions']} movimientos actualizados."
+            );
+    }
+
+    public function toggleRemoteSync(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $enabled = $request->boolean('remote_sync_enabled');
+
+        $integration = $user->googleIntegration;
+        if ($integration !== null) {
+            $integration->update(['remote_sync_enabled' => $enabled]);
+        }
+
+        if (! $enabled) {
+            $request->session()->forget('show_drive_sync_prompt');
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', $enabled
+                ? 'Sincronización remota activada. Al iniciar sesión en PC o móvil te avisaremos para actualizar tu base de datos desde Drive.'
+                : 'Alerta automática de sincronización remota desactivada.');
+    }
+
+    public function dismissSyncPrompt(Request $request): RedirectResponse
+    {
+        $request->session()->forget('show_drive_sync_prompt');
+
+        return redirect()->back();
+    }
+
+    private function detectMobileAccessUrl(Request $request): string
+    {
+        $host = $request->getHost();
+        $port = $request->getPort();
+        $scheme = $request->getScheme();
+
+        if (! in_array($host, ['127.0.0.1', 'localhost', '::1'], true)) {
+            return $request->getSchemeAndHttpHost();
+        }
+
+        $lanIp = null;
+        $hostname = gethostname();
+        if (is_string($hostname) && $hostname !== '') {
+            $records = @gethostbynamel($hostname);
+            if (is_array($records)) {
+                foreach ($records as $ip) {
+                    if (is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && ! str_starts_with($ip, '127.')) {
+                        $lanIp = $ip;
+                        break;
+                    }
+                }
+            }
+        }
+
+        $targetHost = $lanIp ?? $host;
+        $portSuffix = ($port !== null && ! in_array($port, [80, 443], true)) ? ':'.$port : '';
+
+        return "{$scheme}://{$targetHost}{$portSuffix}";
     }
 }

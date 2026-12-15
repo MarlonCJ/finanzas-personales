@@ -53,10 +53,16 @@ class InstallerTest extends TestCase
             'admin_password_confirmation' => 'ClaveSegura123',
             'theme' => UiTheme::Dark->value,
             'accent_color' => AccentColor::Indigo->value,
-        ])->assertRedirect(route('dashboard'));
+            'create_desktop_shortcut' => '1',
+        ])->assertRedirect(route('installer.complete'));
 
         $this->assertAuthenticated();
         $this->assertFileExists($this->lockFile);
+
+        // Verificar pantalla de instalación completada satisfactoriamente
+        $this->get(route('installer.complete'))
+            ->assertOk()
+            ->assertSee('Instalación completada satisfactoriamente');
 
         $user = User::query()->where('email', 'laura@example.com')->firstOrFail();
         $this->assertGreaterThan(10, $user->categories()->count());
@@ -71,5 +77,14 @@ class InstallerTest extends TestCase
             ->get(route('installer.index', ['preview' => 1]))
             ->assertOk()
             ->assertSee('Vista previa');
+
+        // 6. Desinstalar desde /configuracion/desinstalar elimina installed.lock y vuelve a habilitar /instalar
+        $this->actingAs($user)
+            ->post(route('settings.uninstall'), ['delete_data' => '0'])
+            ->assertRedirect(route('installer.index'));
+
+        $this->assertGuest();
+        $this->assertFileDoesNotExist($this->lockFile);
+        $this->get(route('installer.index'))->assertOk();
     }
 }

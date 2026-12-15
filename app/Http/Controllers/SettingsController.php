@@ -11,11 +11,13 @@ use App\Http\Requests\Settings\UpdateAvatarRequest;
 use App\Http\Requests\Settings\UpdateSettingsRequest;
 use App\Models\User;
 use App\Models\UserSetting;
+use App\Services\SystemInstallerService;
 use App\Services\UserSettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -121,5 +123,20 @@ class SettingsController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('status', 'Tutorial de inicio reiniciado. Puedes seguir la guía paso a paso.');
+    }
+
+    public function uninstall(Request $request, SystemInstallerService $installerService): RedirectResponse
+    {
+        $deleteData = $request->boolean('delete_data');
+
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        $installerService->uninstall($deleteData);
+
+        return redirect()
+            ->route('installer.index')
+            ->with('status', 'La aplicación fue desinstalada/restablecida correctamente. Puedes cerrar esta ventana o volver a instalar cuando quieras.');
     }
 }

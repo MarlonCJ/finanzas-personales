@@ -37,6 +37,7 @@ class RunInstallerRequest extends FormRequest
             'admin_password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
             'theme' => ['required', Rule::enum(UiTheme::class)],
             'accent_color' => ['required', Rule::enum(AccentColor::class)],
+            'create_desktop_shortcut' => ['sometimes', 'boolean'],
             'backup_file' => ['nullable', 'file', 'mimes:json,txt', 'max:10240'],
         ];
     }
@@ -47,13 +48,14 @@ class RunInstallerRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'app_name.required' => 'Ingresa un nombre para tu instalación.',
+            'app_name.required' => 'Ingresa un nombre para tu aplicación.',
             'admin_name.required' => 'Ingresa tu nombre completo.',
             'admin_email.required' => 'Ingresa tu correo electrónico.',
             'admin_email.email' => 'Ingresa un correo electrónico válido.',
             'admin_password.required' => 'Crea una contraseña de acceso.',
-            'admin_password.confirmed' => 'Las contraseñas no coinciden.',
-            'backup_file.mimes' => 'La copia de seguridad debe ser un archivo .json.',
+            'admin_password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'admin_password.confirmed' => 'Las dos contraseñas no coinciden.',
+            'backup_file.mimes' => 'Selecciona un archivo de copia de seguridad válido.',
         ];
     }
 }

@@ -41,4 +41,4 @@ elif command -v xdg-open >/dev/null 2>&1; then
     (sleep 2 && xdg-open "$URL") &
 fi
 
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --host=127.0.0.1 --port=8000 --no-reload

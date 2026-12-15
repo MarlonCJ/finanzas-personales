@@ -23,7 +23,13 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
         $request->session()->regenerate();
 
-        $landing = $request->user()?->effectiveSetting()->default_landing_route ?? 'dashboard';
+        $user = $request->user();
+        $integration = $user?->googleIntegration;
+        if ($integration !== null && $integration->is_connected && $integration->remote_sync_enabled) {
+            $request->session()->put('show_drive_sync_prompt', true);
+        }
+
+        $landing = $user?->effectiveSetting()->default_landing_route ?? 'dashboard';
         $allowed = array_keys(\App\Models\UserSetting::landingRouteOptions());
         $targetRoute = in_array($landing, $allowed, true) ? $landing : 'dashboard';
 

@@ -97,13 +97,20 @@ class GoogleDriveBackupService
             throw new DomainException('No se pudo subir la copia de seguridad de estado a Google Drive.');
         }
 
+        $fileId = isset($uploaded['id']) ? (string) $uploaded['id'] : null;
+        $integration->update([
+            'last_drive_sync_at' => now(),
+            'last_drive_file_id' => $fileId,
+            'last_drive_modified_time' => now()->toIso8601String(),
+        ]);
+
         return DriveBackup::create([
             'user_id' => $user->id,
             'file_name' => (string) ($uploaded['name'] ?? $snapshot['fileName']),
             'backup_type' => 'state_json',
             'transactions_count' => $snapshot['transactionsCount'],
             'file_size_bytes' => (int) ($uploaded['size'] ?? $snapshot['sizeBytes']),
-            'google_file_id' => isset($uploaded['id']) ? (string) $uploaded['id'] : null,
+            'google_file_id' => $fileId,
             'google_web_view_link' => isset($uploaded['webViewLink']) ? (string) $uploaded['webViewLink'] : null,
             'status' => 'completed',
         ]);
@@ -167,7 +174,27 @@ class GoogleDriveBackupService
      *
      * @return array<string, int>
      */
-    public function restoreFromDriveFileId(User $user, string $googleFileId): array
+    public function restoreFromDriveFileId(User $user, string $googleFileId, ?string $modifiedTime = null): array
+    {
+        $downloaded = $this->downloadStateBackupFile($user, $googleFileId);
+        $stats = $this->fullBackupService->restoreFromJson($user, $downloaded['content']);
+
+        $integration = $this->requireConnectedIntegration($user);
+        $integration->update([
+            'last_drive_sync_at' => now(),
+            'last_drive_file_id' => $googleFileId,
+            'last_drive_modified_time' => $modifiedTime ?? now()->toIso8601String(),
+        ]);
+
+        return $stats;
+    }
+
+    /**
+     * Descarga el contenido crudo de una copia de seguridad (.json) desde Google Drive.
+     *
+     * @return array{fileName: string, content: string, sizeBytes: int}
+     */
+    public function downloadStateBackupFile(User $user, string $googleFileId): array
     {
         if (preg_match('/^[A-Za-z0-9_-]{5,180}$/', $googleFileId) !== 1) {
             throw new DomainException('El identificador de archivo de Google Drive no es válido.');
@@ -175,6 +202,20 @@ class GoogleDriveBackupService
 
         $integration = $this->requireConnectedIntegration($user);
         $accessToken = $this->oauthService->getValidAccessToken($integration);
+
+        $metaResponse = Http::withToken($accessToken)
+            ->timeout(15)
+            ->get(self::DRIVE_FILES_URL.'/'.urlencode($googleFileId), [
+                'fields' => 'id,name,size,modifiedTime',
+            ]);
+
+        $fileName = 'respaldo-finanzas-drive.json';
+        if ($metaResponse->successful() && is_string($metaResponse->json('name'))) {
+            $sanitized = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $metaResponse->json('name'));
+            if (is_string($sanitized) && $sanitized !== '') {
+                $fileName = str_ends_with(strtolower($sanitized), '.json') ? $sanitized : $sanitized.'.json';
+            }
+        }
 
         $response = Http::withToken($accessToken)
             ->timeout(30)
@@ -186,7 +227,35 @@ class GoogleDriveBackupService
             throw new DomainException('No se pudo descargar la copia de seguridad desde Google Drive.');
         }
 
-        return $this->fullBackupService->restoreFromJson($user, $response->body());
+        $content = $response->body();
+
+        return [
+            'fileName' => $fileName,
+            'content' => $content,
+            'sizeBytes' => strlen($content),
+        ];
+    }
+
+    /**
+     * Busca la copia de seguridad más reciente en Google Drive y actualiza toda la base de datos local.
+     *
+     * @return array{fileName: string, modifiedTime: string, stats: array<string, int>}
+     */
+    public function syncLatestFromDrive(User $user): array
+    {
+        $remoteFiles = $this->listRemoteStateBackups($user);
+        if ($remoteFiles === []) {
+            throw new DomainException('No hay copias de seguridad guardadas en tu Google Drive todavía. Guarda una copia primero desde tu otro dispositivo.');
+        }
+
+        $latest = $remoteFiles[0];
+        $stats = $this->restoreFromDriveFileId($user, $latest['id'], $latest['modifiedTime'] ?: null);
+
+        return [
+            'fileName' => $latest['name'],
+            'modifiedTime' => $latest['modifiedTime'],
+            'stats' => $stats,
+        ];
     }
 
     private function requireConnectedIntegration(User $user): GoogleIntegration

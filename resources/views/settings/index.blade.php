@@ -101,6 +101,31 @@
                     </form>
                 </div>
             </section>
+
+            {{-- Desinstalar / Restablecer aplicación --}}
+            <section class="rounded-2xl border border-rose-200 bg-white p-6 shadow-2xs">
+                <h2 class="text-base font-semibold text-rose-700">Desinstalar aplicación</h2>
+                <p class="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    Elimina el acceso directo del Escritorio y restablece el instalador. Opcionalmente puedes borrar también tu base de datos local.
+                </p>
+
+                <form
+                    method="POST"
+                    action="{{ route('settings.uninstall') }}"
+                    onsubmit="return confirm('¿Seguro que deseas desinstalar/restablecer Finanzas Personales en este equipo?');"
+                    class="mt-4 space-y-3"
+                >
+                    @csrf
+                    <label class="flex items-start gap-2.5 text-xs text-slate-700">
+                        <input type="hidden" name="delete_data" value="0">
+                        <input type="checkbox" name="delete_data" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-600">
+                        <span>Eliminar también mi archivo local de datos financieros (recomendamos hacer copia de seguridad antes).</span>
+                    </label>
+                    <button type="submit" class="w-full rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">
+                        Desinstalar de este equipo
+                    </button>
+                </form>
+            </section>
         </div>
 
         {{-- Columna derecha (2/3): Apariencia, colores y comportamiento con vista previa en vivo --}}

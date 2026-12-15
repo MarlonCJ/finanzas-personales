@@ -24,6 +24,10 @@ class GoogleIntegration extends Model
         'drive_folder_id',
         'drive_folder_name',
         'is_connected',
+        'remote_sync_enabled',
+        'last_drive_sync_at',
+        'last_drive_file_id',
+        'last_drive_modified_time',
     ];
 
     /**
@@ -47,6 +51,8 @@ class GoogleIntegration extends Model
             'refresh_token' => 'encrypted',
             'token_expires_at' => 'datetime',
             'is_connected' => 'boolean',
+            'remote_sync_enabled' => 'boolean',
+            'last_drive_sync_at' => 'datetime',
         ];
     }
 

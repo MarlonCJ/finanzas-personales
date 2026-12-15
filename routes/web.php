@@ -21,9 +21,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/instalar', [InstallerController::class, 'index'])->name('installer.index');
 Route::post('/instalar/probar-bd', [InstallerController::class, 'testDatabase'])->name('installer.test-db');
+Route::post('/instalar/seleccionar-carpeta', [InstallerController::class, 'pickFolder'])->name('installer.pick-folder');
 Route::post('/instalar/ejecutar', [InstallerController::class, 'run'])->name('installer.run');
+Route::get('/instalar/completado', [InstallerController::class, 'complete'])->name('installer.complete');
 
-Route::get('/', function (): RedirectResponse {
+Route::get('/', function (\App\Services\SystemInstallerService $installer): RedirectResponse {
+    if (! app()->runningUnitTests() && ! $installer->isInstalled()) {
+        return redirect()->route('installer.index');
+    }
+
     return Auth::check()
         ? redirect()->route('dashboard')
         : redirect()->route('login');
@@ -105,6 +111,10 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/integraciones/respaldo-estado/restaurar-local', [GoogleIntegrationController::class, 'restoreLocalBackup'])->name('integrations.state.restore-local');
     Route::post('/integraciones/respaldo-estado/subir-drive', [GoogleIntegrationController::class, 'uploadStateBackup'])->name('integrations.state.upload-drive');
     Route::post('/integraciones/respaldo-estado/restaurar-drive', [GoogleIntegrationController::class, 'restoreDriveBackup'])->name('integrations.state.restore-drive');
+    Route::get('/integraciones/respaldo-estado/descargar-drive/{googleFileId}', [GoogleIntegrationController::class, 'downloadDriveBackupFile'])->name('integrations.state.download-drive');
+    Route::post('/integraciones/sincronizacion/actualizar-desde-drive', [GoogleIntegrationController::class, 'syncLatestFromDrive'])->name('integrations.sync.pull-latest');
+    Route::post('/integraciones/sincronizacion/preferencias', [GoogleIntegrationController::class, 'toggleRemoteSync'])->name('integrations.sync.toggle');
+    Route::post('/integraciones/sincronizacion/descartar-alerta', [GoogleIntegrationController::class, 'dismissSyncPrompt'])->name('integrations.sync.dismiss-prompt');
 
     Route::get('/configuracion', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/configuracion', [SettingsController::class, 'update'])->name('settings.update');
@@ -113,6 +123,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/configuracion/avatar', [SettingsController::class, 'destroyAvatar'])->name('settings.avatar.destroy');
     Route::post('/configuracion/tutorial/completar', [SettingsController::class, 'completeTutorial'])->name('settings.tutorial.complete');
     Route::post('/configuracion/tutorial/reiniciar', [SettingsController::class, 'resetTutorial'])->name('settings.tutorial.reset');
+    Route::post('/configuracion/desinstalar', [SettingsController::class, 'uninstall'])->name('settings.uninstall');
 
     Route::get('/perfil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/perfil', [ProfileController::class, 'update'])->name('profile.update');

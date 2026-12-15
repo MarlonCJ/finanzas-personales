@@ -20,4 +20,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Auto-recuperación: si el usuario borró la carpeta/archivo SQLite, redirigir al instalador sin error 500
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if (app()->runningUnitTests() || $request->expectsJson() || $request->is('instalar*')) {
+                return null;
+            }
+
+            if (config('database.default') === 'sqlite') {
+                $msg = $e->getMessage();
+                if (str_contains($msg, 'does not exist') || str_contains($msg, 'no such table') || str_contains($msg, 'unable to open database')) {
+                    @unlink(storage_path('app/installed.lock'));
+
+                    return redirect()->route('installer.index');
+                }
+            }
+
+            return null;
+        });
     })->create();
