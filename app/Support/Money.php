@@ -8,6 +8,13 @@ use InvalidArgumentException;
 
 final class Money
 {
+    private static bool $defaultShowDecimals = false;
+
+    public static function setDefaultShowDecimals(bool $show): void
+    {
+        self::$defaultShowDecimals = $show;
+    }
+
     /**
      * Convierte un monto decimal (string o int) a centavos enteros sin usar flotantes.
      */
@@ -58,8 +65,9 @@ final class Money
         return self::toCents($a) <=> self::toCents($b);
     }
 
-    public static function format(string|int $amount, string $currency = 'COP', bool $alwaysShowDecimals = false): string
+    public static function format(string|int $amount, string $currency = 'COP', ?bool $alwaysShowDecimals = null): string
     {
+        $showDecimals = $alwaysShowDecimals ?? self::$defaultShowDecimals;
         $cents = self::toCents($amount);
         $isNegative = $cents < 0;
         $abs = abs($cents);
@@ -69,7 +77,7 @@ final class Money
         $formattedWhole = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole) ?? $whole;
         $formatted = $formattedWhole;
 
-        if ($alwaysShowDecimals || $fraction > 0) {
+        if ($showDecimals || $fraction > 0) {
             $formatted .= ','.str_pad((string) $fraction, 2, '0', STR_PAD_LEFT);
         }
 

@@ -67,6 +67,15 @@
     </a>
 @endif
 
+@if (Route::has('integrations.index'))
+    <a href="{{ route('integrations.index') }}" title="Google y Backups" class="{{ $linkClass(request()->routeIs('integrations.*')) }}">
+        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z" />
+        </svg>
+        <span x-show="!sidebarCollapsed || mobileMenuOpen">Google / Backups</span>
+    </a>
+@endif
+
 @if (Route::has('settings.edit'))
     <a href="{{ route('settings.edit') }}" title="Configuración" class="{{ $linkClass(request()->routeIs('settings.*')) }}">
         <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">

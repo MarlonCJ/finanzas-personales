@@ -15,21 +15,13 @@
     data-theme="{{ $uiSetting->theme->value }}"
     data-density="{{ $uiSetting->density->value }}"
     data-privacy="{{ $uiSetting->hide_balances ? '1' : '0' }}"
+    style="--brand-50: {{ $palette['50'] }}; --brand-100: {{ $palette['100'] }}; --brand-600: {{ $palette['600'] }}; --brand-700: {{ $palette['700'] }}; --brand-800: {{ $palette['800'] }};"
 >
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', config('app.name', 'Finanzas Personales'))</title>
-    <style>
-        :root {
-            --brand-50: {{ $palette['50'] }};
-            --brand-100: {{ $palette['100'] }};
-            --brand-600: {{ $palette['600'] }};
-            --brand-700: {{ $palette['700'] }};
-            --brand-800: {{ $palette['800'] }};
-        }
-    </style>
     @if ($uiSetting->theme === \App\Enums\UiTheme::System)
         <script>
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {

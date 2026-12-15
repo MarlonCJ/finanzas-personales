@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoogleIntegrationController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\SavingsGoalController;
 use App\Http\Controllers\SettingsController;
@@ -84,6 +85,21 @@ Route::middleware('auth')->group(function (): void {
         ->except(['show'])
         ->parameters(['categorias' => 'category'])
         ->names('categories');
+
+    Route::get('/integraciones', [GoogleIntegrationController::class, 'index'])->name('integrations.index');
+    Route::post('/integraciones/google/credenciales', [GoogleIntegrationController::class, 'saveCredentials'])->name('integrations.google.credentials');
+    Route::get('/integraciones/google/conectar', [GoogleIntegrationController::class, 'redirect'])->name('integrations.google.connect');
+    Route::get('/integraciones/google/callback', [GoogleIntegrationController::class, 'callback'])->name('integrations.google.callback');
+    Route::post('/integraciones/google/desconectar', [GoogleIntegrationController::class, 'disconnect'])->name('integrations.google.disconnect');
+    Route::post('/integraciones/eventos', [GoogleIntegrationController::class, 'storeEvent'])->name('integrations.events.store');
+    Route::post('/integraciones/eventos/{plannedExpenseEvent}/sincronizar', [GoogleIntegrationController::class, 'syncEvent'])->name('integrations.events.sync');
+    Route::delete('/integraciones/eventos/{plannedExpenseEvent}', [GoogleIntegrationController::class, 'destroyEvent'])->name('integrations.events.destroy');
+    Route::post('/integraciones/backups/drive', [GoogleIntegrationController::class, 'uploadBackup'])->name('integrations.backups.drive');
+    Route::post('/integraciones/backups/excel', [GoogleIntegrationController::class, 'downloadLocalExcel'])->name('integrations.backups.excel');
+    Route::post('/integraciones/respaldo-estado/descargar', [GoogleIntegrationController::class, 'downloadStateBackup'])->name('integrations.state.download');
+    Route::post('/integraciones/respaldo-estado/restaurar-local', [GoogleIntegrationController::class, 'restoreLocalBackup'])->name('integrations.state.restore-local');
+    Route::post('/integraciones/respaldo-estado/subir-drive', [GoogleIntegrationController::class, 'uploadStateBackup'])->name('integrations.state.upload-drive');
+    Route::post('/integraciones/respaldo-estado/restaurar-drive', [GoogleIntegrationController::class, 'restoreDriveBackup'])->name('integrations.state.restore-drive');
 
     Route::get('/configuracion', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/configuracion', [SettingsController::class, 'update'])->name('settings.update');

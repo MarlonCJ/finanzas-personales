@@ -102,6 +102,30 @@ class User extends Authenticatable
         return $this->hasOne(UserSetting::class);
     }
 
+    /**
+     * @return HasOne<GoogleIntegration, $this>
+     */
+    public function googleIntegration(): HasOne
+    {
+        return $this->hasOne(GoogleIntegration::class);
+    }
+
+    /**
+     * @return HasMany<PlannedExpenseEvent, $this>
+     */
+    public function plannedExpenseEvents(): HasMany
+    {
+        return $this->hasMany(PlannedExpenseEvent::class);
+    }
+
+    /**
+     * @return HasMany<DriveBackup, $this>
+     */
+    public function driveBackups(): HasMany
+    {
+        return $this->hasMany(DriveBackup::class);
+    }
+
     public function effectiveSetting(): UserSetting
     {
         return $this->setting ?? new UserSetting(UserSetting::defaults());

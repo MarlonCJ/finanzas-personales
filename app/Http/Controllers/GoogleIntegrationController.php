@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Enums\CategoryType;
+use App\Enums\PlannedEventType;
+use App\Http\Requests\Google\CreateDriveBackupRequest;
+use App\Http\Requests\Google\RestoreLocalBackupRequest;
+use App\Http\Requests\Google\SaveGoogleCredentialsRequest;
+use App\Http\Requests\Google\StorePlannedExpenseEventRequest;
+use App\Models\PlannedExpenseEvent;
+use App\Models\User;
+use App\Services\ExcelBackupService;
+use App\Services\FullBackupService;
+use App\Services\GoogleCalendarService;
+use App\Services\GoogleDriveBackupService;
+use App\Services\GoogleOAuthService;
+use DomainException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class GoogleIntegrationController extends Controller
+{
+    public function __construct(
+        private readonly GoogleOAuthService $oauthService,
+        private readonly GoogleCalendarService $calendarService,
+        private readonly GoogleDriveBackupService $driveBackupService,
+        private readonly ExcelBackupService $excelBackupService,
+        private readonly FullBackupService $fullBackupService
+    ) {}
+
+    public function index(Request $request): View
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $integration = $user->googleIntegration;
+
+        $remoteStateBackups = [];
+        $remoteError = null;
+
+        if ($request->boolean('buscar_drive') && $integration !== null && $integration->is_connected) {
+            try {
+                $remoteStateBackups = $this->driveBackupService->listRemoteStateBackups($user);
+            } catch (DomainException $exception) {
+                $remoteError = $exception->getMessage();
+            }
+        }
+
+        return view('integrations.index', [
+            'integration' => $integration,
+            'isConfigured' => $this->oauthService->isConfigured($user),
+            'redirectUri' => $this->oauthService->redirectUri(),
+            'remoteStateBackups' => $remoteStateBackups,
+            'remoteSearchPerformed' => $request->boolean('buscar_drive'),
+            'remoteError' => $remoteError,
+            'events' => $user->plannedExpenseEvents()
+                ->with(['category', 'account'])
+                ->orderBy('event_date')
+                ->get(),
+            'backups' => $user->driveBackups()
+                ->latest()
+                ->limit(15)
+                ->get(),
+            'eventTypes' => PlannedEventType::cases(),
+            'expenseCategories' => $user->categories()
+                ->active()
+                ->ofType(CategoryType::Expense)
+                ->with('parent')
+                ->orderBy('name')
+                ->get(),
+            'accounts' => $user->accounts()->active()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function saveCredentials(SaveGoogleCredentialsRequest $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $this->oauthService->saveCredentials($user, $request->validated());
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Credenciales de Google guardadas de forma cifrada. Ya puedes pulsar "Conectar con Google".');
+    }
+
+    public function redirect(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $state = Str::random(40);
+        $request->session()->put('google_oauth_state', $state);
+
+        try {
+            $authUrl = $this->oauthService->buildAuthorizationUrl($state, $user);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()->away($authUrl);
+    }
+
+    public function callback(Request $request): RedirectResponse
+    {
+        $expectedState = (string) $request->session()->pull('google_oauth_state', '');
+        $receivedState = (string) $request->query('state', '');
+
+        if ($expectedState === '' || $receivedState === '' || ! hash_equals($expectedState, $receivedState)) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', 'Validación de seguridad OAuth inválida (state). Intenta conectar nuevamente.');
+        }
+
+        if ($request->filled('error')) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', 'Autorización cancelada en Google.');
+        }
+
+        $code = (string) $request->query('code', '');
+        if ($code === '') {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', 'Google no devolvió un código de autorización.');
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $integration = $this->oauthService->handleCallback($user, $code);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Cuenta de Google conectada correctamente ('.($integration->google_email ?? 'activa').').');
+    }
+
+    public function disconnect(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->oauthService->disconnect($user);
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Cuenta de Google desconectada y tokens revocados.');
+    }
+
+    public function storeEvent(StorePlannedExpenseEventRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', PlannedExpenseEvent::class);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $event = $this->calendarService->createPlannedEvent($user, $request->validated());
+        } catch (DomainException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
+
+        $msg = $event->synced_at !== null
+            ? 'Evento programado y sincronizado en Google Calendar correctamente.'
+            : 'Evento guardado localmente. Conecta Google para sincronizarlo con tu calendario.';
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', $msg);
+    }
+
+    public function syncEvent(PlannedExpenseEvent $plannedExpenseEvent): RedirectResponse
+    {
+        Gate::authorize('delete', $plannedExpenseEvent);
+
+        try {
+            $this->calendarService->syncEventToGoogle($plannedExpenseEvent);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Evento sincronizado en Google Calendar correctamente.');
+    }
+
+    public function destroyEvent(PlannedExpenseEvent $plannedExpenseEvent): RedirectResponse
+    {
+        Gate::authorize('delete', $plannedExpenseEvent);
+
+        $this->calendarService->deletePlannedEvent($plannedExpenseEvent);
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Evento eliminado correctamente.');
+    }
+
+    public function uploadBackup(CreateDriveBackupRequest $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validated();
+
+        try {
+            $backup = $this->driveBackupService->uploadExcelBackup(
+                $user,
+                $validated['date_from'] ?? null,
+                $validated['date_to'] ?? null
+            );
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', "Backup Excel '{$backup->file_name}' subido a Google Drive correctamente.");
+    }
+
+    public function downloadLocalExcel(CreateDriveBackupRequest $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validated();
+
+        $excel = $this->excelBackupService->generateBackup(
+            $user,
+            $validated['date_from'] ?? null,
+            $validated['date_to'] ?? null
+        );
+
+        return response($excel['binary'], 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$excel['fileName'].'"',
+            'Content-Length' => (string) $excel['sizeBytes'],
+        ]);
+    }
+
+    public function downloadStateBackup(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $snapshot = $this->fullBackupService->exportToJson($user);
+
+        return response($snapshot['json'], 200, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$snapshot['fileName'].'"',
+            'Content-Length' => (string) $snapshot['sizeBytes'],
+        ]);
+    }
+
+    public function restoreLocalBackup(RestoreLocalBackupRequest $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var UploadedFile $file */
+        $file = $request->file('backup_file');
+        $raw = (string) file_get_contents((string) $file->getRealPath());
+
+        try {
+            $stats = $this->fullBackupService->restoreFromJson($user, $raw);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('dashboard')
+            ->with('status', "Estado restaurado correctamente: {$stats['accounts']} cuentas, {$stats['categories']} categorías y {$stats['transactions']} movimientos.");
+    }
+
+    public function uploadStateBackup(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $backup = $this->driveBackupService->uploadStateBackup($user);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', "Copia de seguridad completa '{$backup->file_name}' guardada en Google Drive.");
+    }
+
+    public function restoreDriveBackup(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'google_file_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{5,180}$/'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $stats = $this->driveBackupService->restoreFromDriveFileId($user, (string) $validated['google_file_id']);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('dashboard')
+            ->with('status', "Estado restaurado desde Google Drive: {$stats['accounts']} cuentas, {$stats['categories']} categorías y {$stats['transactions']} movimientos.");
+    }
+}

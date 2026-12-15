@@ -40,13 +40,13 @@ class UserSettingsService
             $setting = $this->getOrCreate($user);
 
             $setting->update([
-                'theme' => $data['theme'] instanceof UiTheme
+                'theme' => isset($data['theme']) && $data['theme'] instanceof UiTheme
                     ? $data['theme']
                     : UiTheme::from((string) ($data['theme'] ?? $setting->theme->value)),
-                'accent_color' => $data['accent_color'] instanceof AccentColor
+                'accent_color' => isset($data['accent_color']) && $data['accent_color'] instanceof AccentColor
                     ? $data['accent_color']
                     : AccentColor::from((string) ($data['accent_color'] ?? $setting->accent_color->value)),
-                'density' => $data['density'] instanceof UiDensity
+                'density' => isset($data['density']) && $data['density'] instanceof UiDensity
                     ? $data['density']
                     : UiDensity::from((string) ($data['density'] ?? $setting->density->value)),
                 'sidebar_collapsed' => (bool) ($data['sidebar_collapsed'] ?? false),

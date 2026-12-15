@@ -10,6 +10,10 @@
             ? route('settings.avatar.show', ['v' => substr(md5($user->avatar_path), 0, 8)])
             : null;
         $initial = strtoupper(mb_substr($user->name, 0, 1));
+        $selectedAccent = old('accent_color', $setting->accent_color->value);
+        $selectedTheme = old('theme', $setting->theme->value);
+        $selectedDensity = old('density', $setting->density->value);
+        $palettesJson = collect($accentColors)->mapWithKeys(fn ($c) => [$c->value => $c->palette()])->all();
     @endphp
 
     <div class="grid gap-6 lg:grid-cols-3">
@@ -99,10 +103,41 @@
             </section>
         </div>
 
-        {{-- Columna derecha (2/3): Apariencia, colores y comportamiento --}}
+        {{-- Columna derecha (2/3): Apariencia, colores y comportamiento con vista previa en vivo --}}
         <form
             method="POST"
             action="{{ route('settings.update') }}"
+            x-data='{
+                theme: @json($selectedTheme),
+                accent: @json($selectedAccent),
+                density: @json($selectedDensity),
+                hideBalances: {{ (bool) old("hide_balances", $setting->hide_balances) ? "true" : "false" }},
+                palettes: @json($palettesJson),
+                applyTheme() {
+                    const root = document.documentElement;
+                    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+                    const isDark = this.theme === "dark" || (this.theme === "system" && prefersDark);
+                    root.classList.toggle("dark", isDark);
+                    root.setAttribute("data-theme", this.theme);
+                },
+                applyAccent(key) {
+                    this.accent = key;
+                    const p = this.palettes[key];
+                    if (!p) return;
+                    const s = document.documentElement.style;
+                    s.setProperty("--brand-50", p["50"]);
+                    s.setProperty("--brand-100", p["100"]);
+                    s.setProperty("--brand-600", p["600"]);
+                    s.setProperty("--brand-700", p["700"]);
+                    s.setProperty("--brand-800", p["800"]);
+                },
+                applyDensity() {
+                    document.documentElement.setAttribute("data-density", this.density);
+                },
+                applyPrivacy() {
+                    document.documentElement.setAttribute("data-privacy", this.hideBalances ? "1" : "0");
+                }
+            }'
             class="lg:col-span-2 space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs"
         >
             @csrf
@@ -110,7 +145,7 @@
 
             <div>
                 <h2 class="text-base font-semibold text-slate-900">Apariencia y colores</h2>
-                <p class="mt-1 text-xs text-slate-500">Personaliza el tema visual, el color de acento y la densidad de la plataforma.</p>
+                <p class="mt-1 text-xs text-slate-500">Los cambios se previsualizan al instante. Pulsa <strong>Guardar configuración</strong> para conservarlos.</p>
 
                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
                     <div>
@@ -118,10 +153,12 @@
                         <select
                             id="theme"
                             name="theme"
+                            x-model="theme"
+                            @change="applyTheme()"
                             class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                         >
                             @foreach ($themes as $themeOption)
-                                <option value="{{ $themeOption->value }}" @selected(old('theme', $setting->theme->value) === $themeOption->value)>
+                                <option value="{{ $themeOption->value }}">
                                     {{ $themeOption->label() }}
                                 </option>
                             @endforeach
@@ -134,10 +171,12 @@
                         <select
                             id="density"
                             name="density"
+                            x-model="density"
+                            @change="applyDensity()"
                             class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                         >
                             @foreach ($densities as $densityOption)
-                                <option value="{{ $densityOption->value }}" @selected(old('density', $setting->density->value) === $densityOption->value)>
+                                <option value="{{ $densityOption->value }}">
                                     {{ $densityOption->label() }}
                                 </option>
                             @endforeach
@@ -146,18 +185,21 @@
                     </div>
                 </div>
 
-                {{-- Selector visual de colores de acento --}}
+                {{-- Selector visual interactivo de colores de acento --}}
                 <div class="mt-5">
                     <span class="block text-sm font-medium text-slate-700">Color principal de la interfaz</span>
                     <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                        @php $selectedAccent = old('accent_color', $setting->accent_color->value); @endphp
                         @foreach ($accentColors as $accent)
-                            <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-xs font-medium transition {{ $selectedAccent === $accent->value ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200 hover:bg-slate-50' }}">
+                            <label
+                                @click="applyAccent('{{ $accent->value }}')"
+                                :class="accent === '{{ $accent->value }}' ? 'border-teal-600 bg-teal-50 ring-2 ring-teal-600/30' : 'border-slate-200 hover:bg-slate-50'"
+                                class="flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-xs font-medium transition"
+                            >
                                 <input
                                     type="radio"
                                     name="accent_color"
                                     value="{{ $accent->value }}"
-                                    @checked($selectedAccent === $accent->value)
+                                    x-model="accent"
                                     class="sr-only"
                                 >
                                 <span class="h-5 w-5 shrink-0 rounded-full shadow-2xs" style="background-color: {{ $accent->swatchHex() }}"></span>
@@ -211,7 +253,8 @@
                             type="checkbox"
                             name="hide_balances"
                             value="1"
-                            @checked((bool) old('hide_balances', $setting->hide_balances))
+                            x-model="hideBalances"
+                            @change="applyPrivacy()"
                             class="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
                         >
                         <span>
@@ -230,8 +273,8 @@
                             class="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
                         >
                         <span>
-                            <span class="block text-sm font-medium text-slate-800">Preferir visualización con decimales</span>
-                            <span class="block text-xs text-slate-500">Guarda tu preferencia para reportes y vistas con centavos.</span>
+                            <span class="block text-sm font-medium text-slate-800">Mostrar siempre decimales en los montos</span>
+                            <span class="block text-xs text-slate-500">Muestra los centavos (ej. $ 1.200.000,00) en cuentas, dashboard, presupuestos y movimientos.</span>
                         </span>
                     </label>
                 </div>
