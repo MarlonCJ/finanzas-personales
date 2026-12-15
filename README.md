@@ -1,58 +1,79 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Finanzas Personales
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplicación web instalable (PWA) para gestión de finanzas personales construida con **Laravel 13**, **PHP 8.4**, **Tailwind CSS v4** y **Alpine.js**.
 
-## About Laravel
+## Módulos incluidos
+- **Autenticación y Perfil:** registro con categorías base automáticas, login con protección contra fuerza bruta y gestión de perfil/contraseña.
+- **Cuentas y Categorías:** efectivo, bancos, billeteras digitales, tarjetas de crédito (con cupo/corte), categorías y subcategorías.
+- **Movimientos y Transferencias:** ingresos, gastos y transferencias entre cuentas propias con precisión `DECIMAL(15,2)`, `DB::transaction()` + `lockForUpdate()`, comprobantes en disco privado e importación/exportación CSV segura.
+- **Dashboard, Presupuestos, Recurrentes y Metas:** KPIs mensuales, presupuestos con roll-up de subcategorías y alertas, pagos recurrentes automáticos (`php artisan finance:process-recurring`) y metas de ahorro con transferencia vinculada.
+- **Configuración del Sistema:** tema Claro/Oscuro/Sistema, 7 colores de acento en vivo, densidad compacta, modo privacidad, avatar privado y tutorial interactivo de 6 pasos.
+- **Google Calendar, Google Drive y Portabilidad Total:** configuración OAuth 2.0 directamente desde `/integraciones` (credenciales cifradas AES-256), eventos de gastos/festividades en Google Calendar, reportes Excel (`.xlsx`) de 4 hojas y **copia de seguridad completa + restauración (`.json` con SHA-256)** tanto en local como desde Google Drive.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Instalación en PC local
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+### Opción A — Modo portable sin MySQL (SQLite)
+```powershell
+composer install
+npm install && npm run build
+copy .env.example .env
+php artisan key:generate
+php artisan finance:prepare-portable
+```
+En `.env` configura `DB_CONNECTION=sqlite` (comentando las líneas `DB_HOST`/`DB_DATABASE`), luego ejecuta:
+```powershell
+php artisan migrate --seed
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Opción B — Con MySQL (XAMPP)
+Crea la base de datos `finanzas` en MySQL, verifica `DB_CONNECTION=mysql` en `.env` y ejecuta:
+```powershell
+php artisan migrate --seed
+php artisan serve
+```
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Instalación como App en Escritorio y Móvil (PWA)
+La plataforma incluye `manifest.webmanifest`, íconos y `Service Worker` seguro (sin cachear datos financieros privados):
+- **Windows / Mac (Chrome o Edge):** abre la aplicación y pulsa **«Instalar aplicación»** en el menú lateral (o el ícono de instalación en la barra de direcciones).
+- **Android (Chrome):** abre la URL → menú `⋮` → **Instalar aplicación**.
+- **iPhone / iPad (Safari):** botón **Compartir** → **Añadir a pantalla de inicio**.
 
-## Code of Conduct
+*(Para acceso desde celular en tu red Wi-Fi local, puedes iniciar con `php artisan serve --host=0.0.0.0 --port=8000` o publicarla en un servidor HTTPS).*
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Instalación fácil con Asistente Gráfico (Windows, macOS y Linux)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Cualquier persona puede instalar la aplicación sin editar archivos técnicos usando el **Asistente Gráfico de Instalación (`/instalar`)**:
+- **Windows:** doble clic en `instalar-windows.bat`.
+- **macOS / Linux:** ejecuta `chmod +x instalar-mac-linux.sh && ./instalar-mac-linux.sh`.
 
-## License
+El asistente verifica los requisitos del equipo, permite elegir **SQLite Portable (sin MySQL)** o MySQL, crea la cuenta principal, aplica tu tema/color e incluso permite restaurar una copia `.json` de otro PC. Una vez instalado, `/instalar` se bloquea automáticamente mediante `storage/app/installed.lock`.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## Empaquetar como instalador ejecutable nativo (`.exe`, `.dmg`, `.AppImage`)
+Este proyecto es 100% compatible con **NativePHP Desktop** (Laravel 13 + PHP embebido + SQLite) para generar ejecutables que se instalan sin PHP ni XAMPP:
+```powershell
+composer require nativephp/desktop
+php artisan native:install
+php artisan native:run
+```
+Para generar los instaladores finales por sistema operativo:
+```powershell
+php artisan native:build win x64     # Instalador .exe para Windows
+php artisan native:build mac arm64   # Instalador .dmg para macOS
+php artisan native:build linux x64   # Instalador .AppImage para Linux
+```
+
+---
+
+## Pruebas automatizadas
+```powershell
+php artisan test
+```

@@ -10,6 +10,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleIntegrationController;
+use App\Http\Controllers\InstallerController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\SavingsGoalController;
 use App\Http\Controllers\SettingsController;
@@ -17,6 +18,10 @@ use App\Http\Controllers\TransactionController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/instalar', [InstallerController::class, 'index'])->name('installer.index');
+Route::post('/instalar/probar-bd', [InstallerController::class, 'testDatabase'])->name('installer.test-db');
+Route::post('/instalar/ejecutar', [InstallerController::class, 'run'])->name('installer.run');
 
 Route::get('/', function (): RedirectResponse {
     return Auth::check()

@@ -21,6 +21,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="{{ $palette['700'] }}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>@yield('title', config('app.name', 'Finanzas Personales'))</title>
     @if ($uiSetting->theme === \App\Enums\UiTheme::System)
         <script>
@@ -37,11 +43,21 @@
         mobileMenuOpen: false,
         sidebarCollapsed: {{ $uiSetting->sidebar_collapsed ? 'true' : 'false' }},
         privacyMode: {{ $uiSetting->hide_balances ? 'true' : 'false' }},
+        canInstallPwa: false,
         togglePrivacy() {
             this.privacyMode = !this.privacyMode;
             document.documentElement.setAttribute('data-privacy', this.privacyMode ? '1' : '0');
+        },
+        async installPwa() {
+            if (!window.__pwaInstallPrompt) return;
+            window.__pwaInstallPrompt.prompt();
+            await window.__pwaInstallPrompt.userChoice;
+            window.__pwaInstallPrompt = null;
+            this.canInstallPwa = false;
         }
     }"
+    @pwa-install-available.window="canInstallPwa = true"
+    @pwa-installed.window="canInstallPwa = false"
 >
     <div class="min-h-full">
         {{-- Mobile drawer overlay --}}
@@ -133,8 +149,21 @@
                 @include('layouts.partials.nav-links')
             </nav>
 
-            {{-- Accesos rápidos inferiores: Privacidad + Guía rápida --}}
+            {{-- Accesos rápidos inferiores: Instalar App (PWA) + Privacidad + Guía rápida --}}
             <div class="border-t border-slate-800 px-3 py-2.5 space-y-1">
+                <button
+                    type="button"
+                    x-show="canInstallPwa"
+                    x-cloak
+                    @click="installPwa()"
+                    class="flex w-full items-center gap-3 rounded-lg bg-teal-600/20 px-3 py-2 text-xs font-semibold text-teal-300 transition hover:bg-teal-600/30 hover:text-white"
+                    title="Instalar aplicación en este dispositivo"
+                >
+                    <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                    <span x-show="!sidebarCollapsed">Instalar aplicación</span>
+                </button>
                 <button
                     type="button"
                     @click="togglePrivacy()"
