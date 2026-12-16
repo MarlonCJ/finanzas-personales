@@ -365,10 +365,11 @@ PS;
         try {
             $parentDir = dirname(base_path());
             $binUninstaller = base_path('bin'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
+            $localUninstaller = base_path('instaladores'.DIRECTORY_SEPARATOR.'windows'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
             $installLocation = file_exists($binUninstaller) ? $parentDir : base_path();
             $uninstaller = file_exists($binUninstaller)
                 ? $binUninstaller
-                : base_path('distribucion'.DIRECTORY_SEPARATOR.'FinanzasPersonales'.DIRECTORY_SEPARATOR.'sistema'.DIRECTORY_SEPARATOR.'bin'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
+                : $localUninstaller;
             $iconPath = public_path('icons'.DIRECTORY_SEPARATOR.'app.ico');
 
             $installEsc = str_replace("'", "''", $installLocation);
