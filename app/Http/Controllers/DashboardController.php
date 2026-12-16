@@ -10,19 +10,22 @@ use App\Http\Requests\Transactions\FilterTransactionRequest;
 use App\Models\User;
 use App\Services\BudgetService;
 use App\Services\DashboardService;
+use App\Services\LocalAutoBackupService;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     public function __construct(
         private readonly DashboardService $dashboardService,
-        private readonly BudgetService $budgetService
+        private readonly BudgetService $budgetService,
+        private readonly LocalAutoBackupService $localAutoBackupService
     ) {}
 
     public function index(FilterTransactionRequest $request): View
     {
         /** @var User $user */
         $user = $request->user();
+        $this->localAutoBackupService->ensureDailyBackup($user);
         $filters = $request->validated();
         $summary = $this->dashboardService->buildMonthlySummary($user, $filters);
         $budgetSummary = $this->budgetService->getMonthlyProgress($user, (int) now()->year, (int) now()->month);

@@ -25,6 +25,9 @@ class UserSetting extends Model
         'show_decimals',
         'default_landing_route',
         'onboarding_completed_at',
+        'auto_backup_enabled',
+        'local_backup_directory',
+        'last_local_backup_at',
     ];
 
     /**
@@ -40,6 +43,8 @@ class UserSetting extends Model
             'hide_balances' => 'boolean',
             'show_decimals' => 'boolean',
             'onboarding_completed_at' => 'datetime',
+            'auto_backup_enabled' => 'boolean',
+            'last_local_backup_at' => 'datetime',
         ];
     }
 
@@ -65,6 +70,9 @@ class UserSetting extends Model
             'show_decimals' => false,
             'default_landing_route' => 'dashboard',
             'onboarding_completed_at' => null,
+            'auto_backup_enabled' => true,
+            'local_backup_directory' => null,
+            'last_local_backup_at' => null,
         ];
     }
 

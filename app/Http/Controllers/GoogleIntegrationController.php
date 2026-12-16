@@ -17,7 +17,10 @@ use App\Services\FullBackupService;
 use App\Services\GoogleCalendarService;
 use App\Services\GoogleDriveBackupService;
 use App\Services\GoogleOAuthService;
+use App\Services\LocalAutoBackupService;
+use App\Services\SystemInstallerService;
 use DomainException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,6 +28,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class GoogleIntegrationController extends Controller
 {
@@ -33,14 +37,18 @@ class GoogleIntegrationController extends Controller
         private readonly GoogleCalendarService $calendarService,
         private readonly GoogleDriveBackupService $driveBackupService,
         private readonly ExcelBackupService $excelBackupService,
-        private readonly FullBackupService $fullBackupService
+        private readonly FullBackupService $fullBackupService,
+        private readonly LocalAutoBackupService $localAutoBackupService,
+        private readonly SystemInstallerService $installerService
     ) {}
 
     public function index(Request $request): View
     {
         /** @var User $user */
         $user = $request->user();
+        $this->localAutoBackupService->ensureDailyBackup($user);
         $integration = $user->googleIntegration;
+        $userSetting = $user->effectiveSetting();
 
         $remoteStateBackups = [];
         $remoteError = null;
@@ -58,6 +66,12 @@ class GoogleIntegrationController extends Controller
             'isConfigured' => $this->oauthService->isConfigured($user),
             'redirectUri' => $this->oauthService->redirectUri(),
             'mobileAccessUrl' => $this->detectMobileAccessUrl($request),
+            'localBackupDir' => $this->localAutoBackupService->resolveDirectory($user),
+            'defaultLocalBackupDir' => $this->localAutoBackupService->defaultDirectory(),
+            'autoBackupEnabled' => (bool) $userSetting->auto_backup_enabled,
+            'lastLocalBackupAt' => $userSetting->last_local_backup_at,
+            'localBackups' => $this->localAutoBackupService->listBackups($user),
+            'cloudSyncFolders' => $this->localAutoBackupService->detectCloudSyncFolders(),
             'remoteStateBackups' => $remoteStateBackups,
             'remoteSearchPerformed' => $request->boolean('buscar_drive'),
             'remoteError' => $remoteError,
@@ -400,6 +414,121 @@ class GoogleIntegrationController extends Controller
         $request->session()->forget('show_drive_sync_prompt');
 
         return redirect()->back();
+    }
+
+    public function saveLocalBackupSettings(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'auto_backup_enabled' => ['nullable', 'boolean'],
+            'local_backup_directory' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $this->localAutoBackupService->updateSettings(
+                $user,
+                $request->boolean('auto_backup_enabled'),
+                $validated['local_backup_directory'] ?? null
+            );
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Configuración de copias automáticas guardada correctamente.');
+    }
+
+    public function pickLocalBackupFolder(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $current = $request->string('current_path')->value();
+        if ($current === '') {
+            $current = $this->localAutoBackupService->resolveDirectory($user);
+        }
+
+        $selected = $this->installerService->pickNativeFolder($current);
+        if ($selected === null) {
+            return response()->json([
+                'selected' => false,
+                'message' => 'No se seleccionó ninguna carpeta.',
+            ]);
+        }
+
+        return response()->json([
+            'selected' => true,
+            'path' => $selected,
+        ]);
+    }
+
+    public function createLocalBackup(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $result = $this->localAutoBackupService->createBackup($user, 'manual');
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', "Copia de seguridad guardada: {$result['file_name']} ({$result['transactions_count']} movimientos).");
+    }
+
+    public function restoreLocalBackupFromList(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'file_name' => ['required', 'string', 'max:200'],
+        ]);
+
+        try {
+            $summary = $this->localAutoBackupService->restoreBackupByFilename($user, (string) $validated['file_name']);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', sprintf(
+                'Copia restaurada: %d cuentas, %d categorías, %d movimientos, %d presupuestos y %d metas.',
+                $summary['accounts'],
+                $summary['categories'],
+                $summary['transactions'],
+                $summary['budgets'],
+                $summary['goals'],
+            ));
+    }
+
+    public function downloadLocalBackupFile(Request $request, string $fileName): BinaryFileResponse|RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $path = $this->localAutoBackupService->getBackupFilePath($user, $fileName);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return response()->download($path, basename($path), [
+            'Content-Type' => 'application/json; charset=UTF-8',
+        ]);
     }
 
     private function detectMobileAccessUrl(Request $request): string

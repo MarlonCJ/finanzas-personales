@@ -115,6 +115,11 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/integraciones/sincronizacion/actualizar-desde-drive', [GoogleIntegrationController::class, 'syncLatestFromDrive'])->name('integrations.sync.pull-latest');
     Route::post('/integraciones/sincronizacion/preferencias', [GoogleIntegrationController::class, 'toggleRemoteSync'])->name('integrations.sync.toggle');
     Route::post('/integraciones/sincronizacion/descartar-alerta', [GoogleIntegrationController::class, 'dismissSyncPrompt'])->name('integrations.sync.dismiss-prompt');
+    Route::post('/integraciones/copias-locales/configurar', [GoogleIntegrationController::class, 'saveLocalBackupSettings'])->name('integrations.local-backup.settings');
+    Route::post('/integraciones/copias-locales/seleccionar-carpeta', [GoogleIntegrationController::class, 'pickLocalBackupFolder'])->name('integrations.local-backup.pick-folder');
+    Route::post('/integraciones/copias-locales/crear', [GoogleIntegrationController::class, 'createLocalBackup'])->name('integrations.local-backup.create');
+    Route::post('/integraciones/copias-locales/restaurar', [GoogleIntegrationController::class, 'restoreLocalBackupFromList'])->name('integrations.local-backup.restore');
+    Route::get('/integraciones/copias-locales/descargar/{fileName}', [GoogleIntegrationController::class, 'downloadLocalBackupFile'])->name('integrations.local-backup.download');
 
     Route::get('/configuracion', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/configuracion', [SettingsController::class, 'update'])->name('settings.update');

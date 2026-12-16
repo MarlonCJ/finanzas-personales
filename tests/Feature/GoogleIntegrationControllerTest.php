@@ -23,7 +23,7 @@ class GoogleIntegrationControllerTest extends TestCase
         $this->actingAs($user)
             ->get(route('integrations.index'))
             ->assertOk()
-            ->assertSee('Integraciones Google');
+            ->assertSee('Copias de seguridad');
 
         $response = $this->actingAs($user)
             ->post(route('integrations.backups.excel'), []);
