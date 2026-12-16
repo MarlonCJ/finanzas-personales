@@ -49,9 +49,11 @@ La plataforma incluye `manifest.webmanifest`, íconos y `Service Worker` seguro 
 
 ## Instalación fácil con Asistente Gráfico (Windows, macOS y Linux)
 
-Cualquier persona puede instalar la aplicación sin editar archivos técnicos usando el **Asistente Gráfico de Instalación (`/instalar`)**:
-- **Windows:** doble clic en `instalar-windows.bat`.
-- **macOS / Linux:** ejecuta `chmod +x instalar-mac-linux.sh && ./instalar-mac-linux.sh`.
+Cualquier persona puede instalar la aplicación sin editar archivos técnicos usando el **Asistente Gráfico de Instalación (`/instalar`)** desde la carpeta `instaladores/`:
+- **Windows:** doble clic en `instaladores/windows/instalar-windows.bat`.
+- **macOS:** ejecuta `chmod +x instaladores/macos/instalar-macos.sh && ./instaladores/macos/instalar-macos.sh`.
+- **Linux:** ejecuta `chmod +x instaladores/linux/instalar-linux.sh && ./instaladores/linux/instalar-linux.sh`.
+- **Android:** instala el APK ubicado en `instaladores/android/FinanzasPersonales.apk`.
 
 El asistente verifica los requisitos del equipo, permite elegir **SQLite Portable (sin MySQL)** o MySQL, crea la cuenta principal, aplica tu tema/color e incluso permite restaurar una copia `.json` de otro PC. Una vez instalado, `/instalar` se bloquea automáticamente mediante `storage/app/installed.lock`.
 

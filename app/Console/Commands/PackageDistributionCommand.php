@@ -122,7 +122,7 @@ class PackageDistributionCommand extends Command
         $this->writeUnixUninstaller($linuxDir.DIRECTORY_SEPARATOR.'desinstalar.sh');
 
         // 8.5 Carpeta Movil (Android y iPhone)/: APK Android (si fue compilado) + Guia visual
-        $apkSource = base_path('mobile/dist/FinanzasPersonales.apk');
+        $apkSource = base_path('instaladores/android/FinanzasPersonales.apk');
         if (file_exists($apkSource)) {
             File::copy($apkSource, $mobileDir.DIRECTORY_SEPARATOR.'FinanzasPersonales.apk');
             $this->line('  + Movil (Android y iPhone)/FinanzasPersonales.apk');

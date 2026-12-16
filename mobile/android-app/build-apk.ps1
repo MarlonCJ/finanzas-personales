@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $ScriptDir)
-$OutDir = Join-Path $ProjectRoot 'mobile\dist'
+$OutDir = Join-Path $ProjectRoot 'instaladores\android'
 $ApkOut = Join-Path $OutDir 'FinanzasPersonales.apk'
 
 Write-Host "Compilando FinanzasPersonales.apk mediante Docker..." -ForegroundColor Cyan

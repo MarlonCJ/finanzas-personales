@@ -104,7 +104,7 @@
                     </button>
                 </div>
 
-                <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+                <nav class="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
                     @include('layouts.partials.nav-links')
                 </nav>
 
@@ -171,7 +171,7 @@
                 </button>
             </div>
 
-            <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+            <nav class="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
                 @include('layouts.partials.nav-links')
             </nav>
 

@@ -293,7 +293,7 @@ PS;
                 $vbsLauncher = base_path('bin'.DIRECTORY_SEPARATOR.'abrir-windows.vbs');
                 $launcher = file_exists($vbsLauncher)
                     ? $vbsLauncher
-                    : base_path('instalar-windows.bat');
+                    : base_path('instaladores'.DIRECTORY_SEPARATOR.'windows'.DIRECTORY_SEPARATOR.'instalar-windows.bat');
 
                 $iconPath = public_path('icons'.DIRECTORY_SEPARATOR.'app.ico');
                 $launcherEsc = str_replace("'", "''", $launcher);
@@ -329,7 +329,7 @@ PS;
             if (PHP_OS_FAMILY === 'Darwin') {
                 $launcher = file_exists($parentDir.'/macOS/Instalar-o-Abrir.command')
                     ? $parentDir.'/macOS/Instalar-o-Abrir.command'
-                    : base_path('instalar-mac-linux.sh');
+                    : base_path('instaladores/macos/instalar-macos.sh');
                 $target = $desktopDir.'/Finanzas Personales.command';
                 file_put_contents($target, "#!/usr/bin/env bash\nexec \"{$launcher}\"\n");
                 @chmod($target, 0755);
@@ -340,7 +340,7 @@ PS;
             // Linux .desktop con ícono PNG personalizado
             $launcher = file_exists($parentDir.'/Linux/instalar-o-abrir.sh')
                 ? $parentDir.'/Linux/instalar-o-abrir.sh'
-                : base_path('instalar-mac-linux.sh');
+                : base_path('instaladores/linux/instalar-linux.sh');
             $iconPng = public_path('icons/icon-192.png');
             $target = $desktopDir.'/FinanzasPersonales.desktop';
             $entry = "[Desktop Entry]\nType=Application\nName=Finanzas Personales\nExec=bash \"{$launcher}\"\nIcon={$iconPng}\nTerminal=false\nCategories=Office;Finance;\n";
