@@ -22,24 +22,76 @@ class SystemInstallerService
         return storage_path('app/installed.lock');
     }
 
-    public function isInstalled(): bool
+    /**
+     * Carpeta de datos por defecto dentro del disco principal del sistema (ej. C:\Fynanzia).
+     */
+    public function defaultDataDirectory(): string
     {
-        if (! file_exists($this->lockFilePath())) {
-            return false;
+        if (PHP_OS_FAMILY === 'Windows') {
+            $drive = rtrim((string) (getenv('SystemDrive') ?: 'C:'), '/\\');
+
+            return $drive.DIRECTORY_SEPARATOR.'Fynanzia';
         }
 
-        // Auto-recuperación: si el usuario borró la carpeta de datos SQLite, limpiar el lock
-        // para permitir reinstalar sin errores 500.
-        if (! app()->runningUnitTests() && config('database.default') === 'sqlite') {
-            $dbPath = (string) config('database.connections.sqlite.database', '');
-            if ($dbPath !== '' && $dbPath !== ':memory:' && ! file_exists($dbPath)) {
-                @unlink($this->lockFilePath());
+        $home = rtrim((string) ($_SERVER['HOME'] ?? base_path()), '/\\');
 
-                return false;
+        return $home.DIRECTORY_SEPARATOR.'Fynanzia';
+    }
+
+    public function isInstalled(): bool
+    {
+        if (file_exists($this->lockFilePath())) {
+            // Auto-recuperación: si el usuario borró la carpeta de datos SQLite, limpiar el lock
+            // para permitir reinstalar sin errores 500.
+            if (! app()->runningUnitTests() && config('database.default') === 'sqlite') {
+                $dbPath = (string) config('database.connections.sqlite.database', '');
+                if ($dbPath !== '' && $dbPath !== ':memory:' && ! file_exists($dbPath)) {
+                    @unlink($this->lockFilePath());
+
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Autodetección: si ya existe una instalación previa en el disco principal (C:\Fynanzia\finanzas.sqlite)
+        // con usuarios registrados, reconectar automáticamente sin obligar a reinstalar.
+        if (! app()->runningUnitTests()) {
+            $defaultSqlite = $this->defaultDataDirectory().DIRECTORY_SEPARATOR.'finanzas.sqlite';
+            if (is_file($defaultSqlite) && filesize($defaultSqlite) > 0 && $this->sqliteHasUsers($defaultSqlite)) {
+                $envSafePath = str_replace('\\', '/', $defaultSqlite);
+                Config::set('database.default', 'sqlite');
+                Config::set('database.connections.sqlite.database', $envSafePath);
+                DB::purge('sqlite');
+                DB::reconnect('sqlite');
+
+                $this->markAsInstalled('sqlite');
+                app()->terminating(function () use ($envSafePath): void {
+                    $this->updateEnvValues([
+                        'APP_NAME' => '"Fynanzia"',
+                        'DB_CONNECTION' => 'sqlite',
+                        'DB_DATABASE' => '"'.$envSafePath.'"',
+                    ]);
+                });
+
+                return true;
             }
         }
 
-        return true;
+        return false;
+    }
+
+    private function sqliteHasUsers(string $sqlitePath): bool
+    {
+        try {
+            $pdo = new PDO('sqlite:'.$sqlitePath);
+            $stmt = $pdo->query("SELECT COUNT(*) FROM users");
+
+            return $stmt !== false && (int) $stmt->fetchColumn() > 0;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

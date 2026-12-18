@@ -30,6 +30,7 @@ class UpdateSettingsRequest extends FormRequest
             'sidebar_collapsed' => ['sometimes', 'boolean'],
             'hide_balances' => ['sometimes', 'boolean'],
             'show_decimals' => ['sometimes', 'boolean'],
+            'sound_effects_enabled' => ['sometimes', 'boolean'],
             'default_landing_route' => [
                 'required',
                 'string',

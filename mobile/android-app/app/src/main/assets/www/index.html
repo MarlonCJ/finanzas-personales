@@ -122,6 +122,18 @@
   .btn {
     border: 0; border-radius: 12px; padding: 13px 16px; font-size: 15px; font-weight: 700;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    transition: transform .15s ease, opacity .15s ease, background-color .15s ease;
+  }
+  .btn:active, .drawer-item:active, .nav-btn:active, .quick-tile:active { transform: scale(0.97); }
+  @keyframes fynSectionIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  main section:not(.hidden) { animation: fynSectionIn .24s cubic-bezier(.16,1,.3,1) both; }
+  .notif-dot {
+    position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 4px;
+    border-radius: 99px; background: #e11d48; color: #fff; font-size: 11px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
   }
   .btn-primary { background: var(--brand-700); color: #fff; }
   .btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
@@ -292,6 +304,7 @@
       <div class="drawer-divider"></div>
 
       <button class="drawer-item" onclick="togglePrivacy(); closeDrawer();"><span class="ico">👁️</span><span id="drawerPrivacyLabel">Modo privacidad</span></button>
+      <button class="drawer-item" onclick="toggleSound(); closeDrawer();"><span class="ico">🔊</span><span id="drawerSoundLabel">Sonidos: Activados</span></button>
       <button class="drawer-item" onclick="closeDrawer(); openTutorial(0);"><span class="ico">❓</span>Tutorial de inicio</button>
     </nav>
 
@@ -312,6 +325,9 @@
       </div>
     </div>
     <div class="row-gap" style="flex-wrap:nowrap;">
+      <button class="icon-btn" style="position:relative;" onclick="openNotificationsModal()" title="Notificaciones">
+        🔔<span id="notifBadge" class="notif-dot hidden">0</span>
+      </button>
       <button class="icon-btn" onclick="togglePrivacy()" id="privacyBtn" title="Ocultar / mostrar saldos">👁️</button>
       <button class="icon-btn" onclick="openTutorial(0)" title="Tutorial de inicio">❓</button>
     </div>
@@ -480,6 +496,10 @@
         <label class="check-row">
           <input type="checkbox" id="setShowDecimals" onchange="updateSettings()">
           <span>Mostrar decimales en los montos</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="setSoundEnabled" onchange="updateSettings()">
+          <span>Activar efectos de sonido en clics y avisos</span>
         </label>
         <label class="check-row">
           <input type="checkbox" id="setSyncPrompt" onchange="updateSettings()">
@@ -697,6 +717,17 @@
   </div>
 </div>
 
+<!-- MODAL CENTRO DE NOTIFICACIONES FYNANZIA -->
+<div id="notifModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('notifModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <h3>Notificaciones · Fynanzia</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('notifModal')">Cerrar</button>
+    </div>
+    <div id="notifList"></div>
+  </div>
+</div>
+
 <!-- MODAL CONFIRMACIÓN CORPORATIVO FYNANZIA (sin IP ni dominio) -->
 <div id="fynConfirmModal" class="modal-backdrop center hidden" onclick="if(event.target===this) closeFynConfirm()">
   <div class="modal-dialog">
@@ -909,6 +940,83 @@ function formatMoney(val) {
   return `${sign}$ ${formatted}`;
 }
 
+/* MOTOR DE SONIDOS FYNANZIA (WEB AUDIO API) */
+let __audioCtx = null;
+function playMobileTone(freq, delay, dur, vol, type, endFreq) {
+  if (state.settings.sound_effects_enabled === false) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!__audioCtx) __audioCtx = new AC();
+  if (__audioCtx.state === 'suspended') __audioCtx.resume().catch(() => {});
+  const now = __audioCtx.currentTime + delay;
+  const osc = __audioCtx.createOscillator();
+  const gain = __audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, now);
+  if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(vol || 0.05, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.connect(gain); gain.connect(__audioCtx.destination);
+  osc.start(now); osc.stop(now + dur + 0.02);
+}
+function soundClick() { playMobileTone(620, 0, 0.05, 0.04, 'triangle', 840); }
+function soundSuccess() { playMobileTone(523.25, 0, 0.1, 0.055, 'sine'); playMobileTone(659.25, 0.08, 0.12, 0.055, 'sine'); playMobileTone(783.99, 0.16, 0.16, 0.06, 'sine'); }
+function toggleSound() {
+  state.settings.sound_effects_enabled = state.settings.sound_effects_enabled === false;
+  saveState();
+  applyTheme();
+  if (state.settings.sound_effects_enabled !== false) soundClick();
+  showToast(state.settings.sound_effects_enabled !== false ? 'Sonidos activados' : 'Sonidos silenciados');
+}
+document.addEventListener('click', (e) => {
+  if (e.target && e.target.closest && e.target.closest('button')) soundClick();
+});
+
+function computeNotifications() {
+  const list = [];
+  const ym = new Date().toISOString().slice(0, 7);
+  const spentByCat = {};
+  state.transactions.forEach(t => {
+    if (t.type === 'expense' && String(t.transaction_date || '').startsWith(ym) && t.category_id) {
+      spentByCat[t.category_id] = (spentByCat[t.category_id] || 0) + toCents(t.amount);
+    }
+  });
+  state.budgets.forEach(b => {
+    const cid = Number(b.category_backup_key ?? b.category_id);
+    const pct = Math.round(((spentByCat[cid] || 0) / Math.max(1, toCents(b.amount))) * 100);
+    if (pct >= Number(b.alert_threshold || 80)) {
+      const cat = state.categories.find(c => c.id === cid);
+      list.push({
+        title: pct >= 100 ? 'Presupuesto excedido' : 'Presupuesto en alerta',
+        msg: `${cat?.name || 'Categoría'} va al ${pct}% de su límite mensual.`,
+        tab: 'budgets'
+      });
+    }
+  });
+  if (!state.lastSyncAt) {
+    list.push({ title: 'Copia de seguridad recomendada', msg: 'Guarda una copia .json para proteger tus finanzas.', tab: 'backups' });
+  }
+  state.savings_goals.forEach(g => {
+    const pct = Math.round((toCents(g.current_amount) / Math.max(1, toCents(g.target_amount))) * 100);
+    if (pct >= 80) list.push({ title: `Meta «${g.name}» al ${pct}%`, msg: 'Estás muy cerca de completar tu objetivo.', tab: 'goals' });
+  });
+  return list;
+}
+
+function openNotificationsModal() {
+  const list = computeNotifications();
+  const wrap = document.getElementById('notifList');
+  wrap.innerHTML = list.length === 0
+    ? '<p class="item-sub">Fynanzia está al día. No tienes alertas pendientes.</p>'
+    : list.map(n => `
+        <div class="list-item" style="display:block;cursor:pointer;" onclick="closeModal('notifModal');switchTab('${n.tab}');">
+          <p class="item-title">${escapeHtml(n.title)}</p>
+          <p class="item-sub">${escapeHtml(n.msg)}</p>
+        </div>`).join('');
+  openModal('notifModal');
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = 'Fynanzia · ' + msg;
@@ -959,7 +1067,10 @@ function applyTheme() {
   document.getElementById('setCurrency').value = state.default_currency || 'COP';
   document.getElementById('setUserName').value = state.userName || '';
   document.getElementById('setShowDecimals').checked = !!state.settings.show_decimals;
+  document.getElementById('setSoundEnabled').checked = state.settings.sound_effects_enabled !== false;
   document.getElementById('setSyncPrompt').checked = state.settings.show_sync_prompt !== false;
+  const sLbl = document.getElementById('drawerSoundLabel');
+  if (sLbl) sLbl.textContent = state.settings.sound_effects_enabled !== false ? 'Sonidos: Activados' : 'Sonidos: Silenciados';
 }
 
 function renderColorPalette() {
@@ -1468,6 +1579,7 @@ function updateSettings() {
   state.settings.theme = document.getElementById('setTheme').value;
   state.default_currency = document.getElementById('setCurrency').value;
   state.settings.show_decimals = document.getElementById('setShowDecimals').checked;
+  state.settings.sound_effects_enabled = document.getElementById('setSoundEnabled').checked;
   state.settings.show_sync_prompt = document.getElementById('setSyncPrompt').checked;
   saveState();
   applyTheme();
@@ -1629,6 +1741,13 @@ function renderAll() {
   document.getElementById('lastSyncInfo').textContent = state.lastSyncAt
     ? `Última copia registrada: ${new Date(state.lastSyncAt).toLocaleString('es-CO')}`
     : 'Aún no has guardado o restaurado una copia en este celular.';
+
+  const notifs = computeNotifications();
+  const nBadge = document.getElementById('notifBadge');
+  if (nBadge) {
+    nBadge.textContent = String(notifs.length);
+    nBadge.classList.toggle('hidden', notifs.length === 0);
+  }
 
   if (privacyOn) {
     document.querySelectorAll('.money').forEach(el => el.classList.add('privacy-blur'));

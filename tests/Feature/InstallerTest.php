@@ -69,8 +69,8 @@ class InstallerTest extends TestCase
         $this->assertSame(UiTheme::Dark, $user->effectiveSetting()->theme);
         $this->assertSame(AccentColor::Indigo, $user->effectiveSetting()->accent_color);
 
-        // 4. Una vez instalado, /instalar queda bloqueado (404)
-        $this->get(route('installer.index'))->assertNotFound();
+        // 4. Una vez instalado, /instalar detecta la instalación y redirige a la aplicación sin pedir reinstalar
+        $this->get(route('installer.index'))->assertRedirect(route('dashboard'));
 
         // 5. Pero el usuario autenticado puede abrir vista previa con ?preview=1
         $this->actingAs($user)

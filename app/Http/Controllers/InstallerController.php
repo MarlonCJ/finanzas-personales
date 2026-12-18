@@ -27,16 +27,17 @@ class InstallerController extends Controller
         private readonly FullBackupService $fullBackupService
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $isPreview = $request->boolean('preview') && Auth::check();
 
         if ($this->installerService->isInstalled() && ! $isPreview) {
-            abort(404);
+            return redirect()
+                ->route(Auth::check() ? 'dashboard' : 'login')
+                ->with('status', 'Fynanzia ya está instalado en este equipo.');
         }
 
-        $homeDir = $_SERVER['USERPROFILE'] ?? $_SERVER['HOME'] ?? base_path();
-        $defaultDataDir = rtrim((string) $homeDir, '/\\').DIRECTORY_SEPARATOR.'Documents'.DIRECTORY_SEPARATOR.'FinanzasPersonales';
+        $defaultDataDir = $this->installerService->defaultDataDirectory();
 
         return view('installer.index', [
             'requirements' => $this->installerService->checkRequirements(),

@@ -358,5 +358,15 @@
             </div>
         </form>
     </div>
+
+    @if ($errors->any() || session('error') || ! $requirements['all_passed'])
+        <script>
+            window.addEventListener('DOMContentLoaded', () => {
+                setTimeout(() => {
+                    if (window.FynanziaSound) window.FynanziaSound.installError();
+                }, 180);
+            });
+        </script>
+    @endif
 </body>
 </html>

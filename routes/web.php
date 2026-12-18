@@ -135,6 +135,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/configuracion/avatar', [SettingsController::class, 'destroyAvatar'])->name('settings.avatar.destroy');
     Route::post('/configuracion/tutorial/completar', [SettingsController::class, 'completeTutorial'])->name('settings.tutorial.complete');
     Route::post('/configuracion/tutorial/reiniciar', [SettingsController::class, 'resetTutorial'])->name('settings.tutorial.reset');
+    Route::post('/configuracion/cuentas-usuario', [SettingsController::class, 'createUserAccount'])->name('settings.users.store');
     Route::post('/configuracion/desinstalar', [SettingsController::class, 'uninstall'])->name('settings.uninstall');
 
     Route::get('/perfil', [ProfileController::class, 'edit'])->name('profile.edit');

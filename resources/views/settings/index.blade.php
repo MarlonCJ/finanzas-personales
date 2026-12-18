@@ -293,6 +293,22 @@
                             <span class="block text-xs text-slate-500">Muestra los centavos (ej. $ 1.200.000,00) en cuentas, dashboard, presupuestos y movimientos.</span>
                         </span>
                     </label>
+
+                    <label class="flex items-start gap-3">
+                        <input type="hidden" name="sound_effects_enabled" value="0">
+                        <input
+                            type="checkbox"
+                            name="sound_effects_enabled"
+                            value="1"
+                            @checked((bool) old('sound_effects_enabled', $setting->sound_effects_enabled ?? true))
+                            @change="if (window.FynanziaSound) window.FynanziaSound.setEnabled($event.target.checked)"
+                            class="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                        >
+                        <span>
+                            <span class="block text-sm font-medium text-slate-800">Efectos de sonido en la interfaz</span>
+                            <span class="block text-xs text-slate-500">Reproduce sonidos sutiles al hacer clic en opciones, guardar cambios y recibir notificaciones.</span>
+                        </span>
+                    </label>
                 </div>
             </div>
 
@@ -306,4 +322,81 @@
             </div>
         </form>
     </div>
+
+    {{-- Gestión de múltiples cuentas de usuario en Fynanzia --}}
+    <section class="mt-6 grid gap-6 lg:grid-cols-5">
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-2">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-semibold text-slate-900">Cuentas de usuario</h2>
+                <span class="rounded-full bg-[#e6fbf4] px-2.5 py-0.5 text-xs font-bold text-[#0a2a66]">
+                    {{ $userAccounts->count() }} {{ $userAccounts->count() === 1 ? 'cuenta' : 'cuentas' }}
+                </span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">Cada usuario tiene sus propias cuentas, movimientos, presupuestos, metas y copias de seguridad privadas.</p>
+
+            <ul class="mt-4 divide-y divide-slate-100">
+                @foreach ($userAccounts as $accUser)
+                    <li class="flex items-center justify-between gap-3 py-3 text-xs">
+                        <div class="min-w-0">
+                            <p class="truncate font-bold text-slate-900">{{ $accUser->name }}</p>
+                            <p class="truncate text-slate-500">{{ $accUser->email }} · {{ $accUser->default_currency }}</p>
+                        </div>
+                        @if ($accUser->id === $user->id)
+                            <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">Sesión actual</span>
+                        @else
+                            <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">Activa</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+
+        <form method="POST" action="{{ route('settings.users.store') }}" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-3 space-y-4">
+            @csrf
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Crear nueva cuenta de usuario</h2>
+                <p class="mt-1 text-xs text-slate-500">Agrega otro perfil independiente en este equipo (por ejemplo, para un familiar o negocio aparte).</p>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="new_user_name" class="block text-xs font-medium text-slate-700">Nombre completo</label>
+                    <input id="new_user_name" name="new_user_name" type="text" value="{{ old('new_user_name') }}" required placeholder="Ej. Laura Pérez" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#0a2a66] focus:outline-none">
+                    @error('new_user_name') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="new_user_currency" class="block text-xs font-medium text-slate-700">Moneda principal</label>
+                    <select id="new_user_currency" name="new_user_currency" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#0a2a66] focus:outline-none">
+                        <option value="COP" @selected(old('new_user_currency', 'COP') === 'COP')>COP — Peso colombiano</option>
+                        <option value="USD" @selected(old('new_user_currency') === 'USD')>USD — Dólar</option>
+                        <option value="EUR" @selected(old('new_user_currency') === 'EUR')>EUR — Euro</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label for="new_user_email" class="block text-xs font-medium text-slate-700">Correo electrónico (acceso)</label>
+                <input id="new_user_email" name="new_user_email" type="email" value="{{ old('new_user_email') }}" required placeholder="usuario@correo.com" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#0a2a66] focus:outline-none">
+                @error('new_user_email') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="new_user_password" class="block text-xs font-medium text-slate-700">Contraseña (mín. 8 caracteres, letras y números)</label>
+                    <input id="new_user_password" name="new_user_password" type="password" required class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#0a2a66] focus:outline-none">
+                    @error('new_user_password') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="new_user_password_confirmation" class="block text-xs font-medium text-slate-700">Confirmar contraseña</label>
+                    <input id="new_user_password_confirmation" name="new_user_password_confirmation" type="password" required class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-[#0a2a66] focus:outline-none">
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-2">
+                <button type="submit" class="rounded-xl bg-[#0a2a66] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#071e4a]">
+                    + Crear cuenta de usuario
+                </button>
+            </div>
+        </form>
+    </section>
 @endsection

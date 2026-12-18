@@ -6,6 +6,8 @@
         : null;
     $userInitial = strtoupper(mb_substr($authUser->name, 0, 1));
     $shouldAutoOpenTutorial = $uiSetting->onboarding_completed_at === null && ! request()->routeIs('settings.*');
+    $soundEnabled = (bool) ($uiSetting->sound_effects_enabled ?? true);
+    $systemNotifications = app(\App\Services\SystemNotificationService::class)->forUser($authUser);
 @endphp
 <!DOCTYPE html>
 <html
@@ -14,6 +16,7 @@
     data-theme="{{ $uiSetting->theme->value }}"
     data-density="{{ $uiSetting->density->value }}"
     data-privacy="{{ $uiSetting->hide_balances ? '1' : '0' }}"
+    data-sound="{{ $soundEnabled ? '1' : '0' }}"
 >
 <head>
     <meta charset="utf-8">
@@ -42,6 +45,26 @@
         mobileMenuOpen: false,
         sidebarCollapsed: {{ $uiSetting->sidebar_collapsed ? 'true' : 'false' }},
         privacyMode: {{ $uiSetting->hide_balances ? 'true' : 'false' }},
+        soundEnabled: localStorage.getItem('fynanzia_sound') !== null ? localStorage.getItem('fynanzia_sound') === '1' : {{ $soundEnabled ? 'true' : 'false' }},
+        notificationsOpen: false,
+        readNotifIds: JSON.parse(localStorage.getItem('fynanzia_read_notifs') || '[]'),
+        notifications: @js($systemNotifications),
+        get unreadNotificationsCount() {
+            return this.notifications.filter(n => !this.readNotifIds.includes(n.id)).length;
+        },
+        toggleNotifications() {
+            this.notificationsOpen = !this.notificationsOpen;
+            if (this.notificationsOpen && window.FynanziaSound) {
+                window.FynanziaSound.notify();
+            }
+        },
+        markAllNotificationsRead() {
+            this.readNotifIds = this.notifications.map(n => n.id);
+            localStorage.setItem('fynanzia_read_notifs', JSON.stringify(this.readNotifIds));
+        },
+        toggleSound() {
+            this.soundEnabled = window.FynanziaSound ? window.FynanziaSound.toggle() : !this.soundEnabled;
+        },
         canInstallPwa: false,
         isMobileDevice: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''),
         isFullscreen: false,
@@ -186,25 +209,32 @@
             :class="sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'"
             class="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:flex-col bg-[#071a3f] text-slate-100 transition-all duration-200"
         >
-            <div class="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <img src="/icons/icon-192.png?v=fynanzia2" alt="Fynanzia" class="h-9 w-9 shrink-0 rounded-xl bg-white p-0.5 shadow-2xs">
-                    <div x-show="!sidebarCollapsed" class="min-w-0">
-                        <span class="block truncate text-base font-extrabold tracking-wide text-white">FYNANZIA</span>
-                        <span class="block truncate text-[10px] font-medium text-[#00c48c]">Tu dinero, tu control</span>
-                    </div>
-                </div>
+            {{-- Botón externo flotante en la mitad del borde derecho de la barra lateral --}}
+            <button
+                type="button"
+                @click="sidebarCollapsed = !sidebarCollapsed"
+                title="Contraer / expandir menú"
+                aria-label="Contraer / expandir menú"
+                class="absolute top-1/2 -right-3.5 z-50 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a2a66] shadow-md transition hover:scale-105 hover:border-[#00c48c] hover:bg-[#e6fbf4]"
+            >
+                <svg class="h-3.5 w-3.5 transition-transform duration-200" :class="sidebarCollapsed ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                </svg>
+            </button>
 
-                <button
-                    type="button"
-                    @click="sidebarCollapsed = !sidebarCollapsed"
-                    title="Contraer / expandir menú"
-                    class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            <div
+                :class="sidebarCollapsed ? 'justify-center px-2' : 'px-4'"
+                class="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10"
+            >
+                <img
+                    src="/icons/icon-192.png?v=fynanzia2"
+                    alt="Fynanzia"
+                    class="h-10 w-10 min-h-10 min-w-10 aspect-square shrink-0 rounded-xl bg-white object-contain p-1 shadow-2xs"
                 >
-                    <svg class="h-4 w-4 transition-transform" :class="sidebarCollapsed ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-                    </svg>
-                </button>
+                <div x-show="!sidebarCollapsed" class="min-w-0">
+                    <span class="block truncate text-base font-extrabold tracking-wide text-white">FYNANZIA</span>
+                    <span class="block truncate text-[10px] font-medium text-[#00c48c]">Tu dinero, tu control</span>
+                </div>
             </div>
 
             <nav class="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -239,6 +269,22 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
                     </svg>
                     <span x-show="!sidebarCollapsed" x-text="privacyMode ? 'Mostrar saldos' : 'Modo privacidad'"></span>
+                </button>
+
+                <button
+                    type="button"
+                    data-no-sound="1"
+                    @click="toggleSound()"
+                    class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                    title="Activar / desactivar sonidos"
+                >
+                    <svg x-show="soundEnabled" class="h-4 w-4 shrink-0 text-[#00c48c]" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+                    </svg>
+                    <svg x-show="!soundEnabled" x-cloak class="h-4 w-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75 19.5 12m0 0 2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6 4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" />
+                    </svg>
+                    <span x-show="!sidebarCollapsed" x-text="soundEnabled ? 'Sonidos: Activados' : 'Sonidos: Silenciados'"></span>
                 </button>
 
                 <button
@@ -309,11 +355,78 @@
                                 <p class="mt-1 text-sm text-slate-600">@yield('subheader')</p>
                             @endif
                         </div>
-                        @hasSection('actions')
-                            <div class="flex flex-wrap items-center gap-2">
-                                @yield('actions')
+                        <div class="flex flex-wrap items-center gap-2">
+                            {{-- Campana del Centro de Notificaciones de Fynanzia --}}
+                            <div class="relative">
+                                <button
+                                    type="button"
+                                    data-no-sound="1"
+                                    @click="toggleNotifications()"
+                                    class="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 hover:text-[#0a2a66]"
+                                    title="Notificaciones del sistema"
+                                    aria-label="Notificaciones del sistema"
+                                >
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.9" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                                    </svg>
+                                    <span
+                                        x-show="unreadNotificationsCount > 0"
+                                        x-text="unreadNotificationsCount"
+                                        x-cloak
+                                        class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs"
+                                    ></span>
+                                </button>
+
+                                <div
+                                    x-show="notificationsOpen"
+                                    x-transition:enter="transition ease-out duration-200"
+                                    x-transition:enter-start="opacity-0 translate-y-2 scale-95"
+                                    x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                    x-transition:leave="transition ease-in duration-150"
+                                    x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                    x-transition:leave-end="opacity-0 translate-y-1 scale-95"
+                                    @click.outside="notificationsOpen = false"
+                                    x-cloak
+                                    class="absolute right-0 z-50 mt-2 w-80 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+                                >
+                                    <div class="flex items-center justify-between border-b border-slate-100 bg-[#071a3f] px-4 py-3 text-white">
+                                        <span class="text-xs font-bold tracking-wide">Notificaciones · Fynanzia</span>
+                                        <button
+                                            type="button"
+                                            x-show="unreadNotificationsCount > 0"
+                                            @click="markAllNotificationsRead()"
+                                            class="text-[11px] font-semibold text-[#00c48c] hover:underline"
+                                        >
+                                            Marcar leídas
+                                        </button>
+                                    </div>
+                                    <div class="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                                        <template x-for="item in notifications" :key="item.id">
+                                            <a
+                                                :href="item.route"
+                                                class="block px-4 py-3 transition hover:bg-slate-50"
+                                                :class="readNotifIds.includes(item.id) ? 'opacity-70' : ''"
+                                            >
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <span
+                                                        class="text-xs font-bold"
+                                                        :class="item.level === 'danger' ? 'text-rose-700' : (item.level === 'warning' ? 'text-amber-700' : (item.level === 'success' ? 'text-emerald-700' : 'text-[#0a2a66]'))"
+                                                        x-text="item.title"
+                                                    ></span>
+                                                    <span class="text-[10px] text-slate-400" x-text="item.time"></span>
+                                                </div>
+                                                <p class="mt-0.5 text-xs text-slate-600" x-text="item.message"></p>
+                                                <span class="mt-1 inline-block text-[11px] font-semibold text-[#0a2a66]" x-text="item.action + ' →'"></span>
+                                            </a>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
-                        @endif
+
+                            @hasSection('actions')
+                                @yield('actions')
+                            @endif
+                        </div>
                     </div>
                 @endif
 

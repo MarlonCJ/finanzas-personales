@@ -24,11 +24,16 @@ class LocalAutoBackupService
             return storage_path('app'.DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'local-backups');
         }
 
-        $home = (string) ($_SERVER['USERPROFILE'] ?? $_SERVER['HOME'] ?? '');
+        if (PHP_OS_FAMILY === 'Windows') {
+            $drive = rtrim((string) (getenv('SystemDrive') ?: 'C:'), '/\\');
+
+            return $drive.DIRECTORY_SEPARATOR.'Fynanzia'.DIRECTORY_SEPARATOR.'backups';
+        }
+
+        $home = (string) ($_SERVER['HOME'] ?? '');
         if ($home !== '') {
             return rtrim($home, '/\\')
-                .DIRECTORY_SEPARATOR.'Documents'
-                .DIRECTORY_SEPARATOR.'FinanzasPersonales'
+                .DIRECTORY_SEPARATOR.'Fynanzia'
                 .DIRECTORY_SEPARATOR.'backups';
         }
 

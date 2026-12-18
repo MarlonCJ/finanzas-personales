@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'SilentlyContinue'
+﻿$ErrorActionPreference = 'SilentlyContinue'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SystemDir = Split-Path -Parent (Split-Path -Parent $ScriptDir)
 $PublicDir = Join-Path $SystemDir 'public'
@@ -48,9 +48,11 @@ if (-not (Test-Path (Join-Path $SystemDir 'public\build\manifest.json'))) {
     Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','npm install && npm run build' -WorkingDirectory $SystemDir -Wait
 }
 
-# Determinar URL y tamaño de ventana emergente
+# Detectar si Fynanzia ya está instalado (installed.lock o base en C:\Fynanzia\finanzas.sqlite)
 $LockFile = Join-Path $SystemDir 'storage\app\installed.lock'
-if (Test-Path $LockFile) {
+$SystemDrive = if ($env:SystemDrive) { $env:SystemDrive } else { 'C:' }
+$DefaultDb = Join-Path $SystemDrive 'Fynanzia\finanzas.sqlite'
+if ((Test-Path $LockFile) -or ((Test-Path $DefaultDb) -and ((Get-Item $DefaultDb).Length -gt 0))) {
     $TargetUrl = 'http://127.0.0.1:8000/'
     $WinSize = '1280,820'
 } else {

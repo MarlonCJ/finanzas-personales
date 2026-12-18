@@ -12,6 +12,7 @@ use App\Http\Requests\Settings\UpdateSettingsRequest;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\SystemInstallerService;
+use App\Services\UserAccountService;
 use App\Services\UserSettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,13 +20,16 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SettingsController extends Controller
 {
     public function __construct(
-        private readonly UserSettingsService $settingsService
+        private readonly UserSettingsService $settingsService,
+        private readonly UserAccountService $userAccountService
     ) {}
 
     public function edit(Request $request): View
@@ -41,7 +45,35 @@ class SettingsController extends Controller
             'accentColors' => AccentColor::cases(),
             'densities' => UiDensity::cases(),
             'landingRoutes' => UserSetting::landingRouteOptions(),
+            'userAccounts' => $this->userAccountService->listAccounts(),
         ]);
+    }
+
+    public function createUserAccount(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'new_user_name' => ['required', 'string', 'max:120'],
+            'new_user_email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')],
+            'new_user_currency' => ['required', Rule::in(['COP', 'USD', 'EUR'])],
+            'new_user_password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+        ], [
+            'new_user_name.required' => 'Ingresa el nombre del nuevo usuario.',
+            'new_user_email.required' => 'Ingresa el correo del nuevo usuario.',
+            'new_user_email.unique' => 'Ya existe una cuenta registrada con ese correo electrónico.',
+            'new_user_password.required' => 'Crea una contraseña de acceso.',
+            'new_user_password.confirmed' => 'Las dos contraseñas no coinciden.',
+        ]);
+
+        $created = $this->userAccountService->createAccount([
+            'name' => (string) $validated['new_user_name'],
+            'email' => (string) $validated['new_user_email'],
+            'default_currency' => (string) $validated['new_user_currency'],
+            'password' => (string) $validated['new_user_password'],
+        ]);
+
+        return redirect()
+            ->route('settings.edit')
+            ->with('status', "Cuenta de usuario creada para {$created->name} ({$created->email}). Ya puede iniciar sesión con sus credenciales.");
     }
 
     public function update(UpdateSettingsRequest $request): RedirectResponse
@@ -53,6 +85,7 @@ class SettingsController extends Controller
         $validated['sidebar_collapsed'] = $request->boolean('sidebar_collapsed');
         $validated['hide_balances'] = $request->boolean('hide_balances');
         $validated['show_decimals'] = $request->boolean('show_decimals');
+        $validated['sound_effects_enabled'] = $request->boolean('sound_effects_enabled', true);
 
         $this->settingsService->updatePreferences($user, $validated);
 

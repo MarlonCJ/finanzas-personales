@@ -36,6 +36,28 @@
     animation: fynanziaLogoFloat 3.4s ease-in-out infinite;
 }
 
+/* Transiciones suaves de interfaz en toda la plataforma */
+@keyframes fynanziaPageIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+main {
+    animation: fynanziaPageIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+button,
+a,
+input,
+select {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+button:active:not(:disabled),
+a.rounded-xl:active,
+a.rounded-lg:active {
+    transform: scale(0.98);
+}
+
 [x-cloak] {
     display: none !important;
 }
