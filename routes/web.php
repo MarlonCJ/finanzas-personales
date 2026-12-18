@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\InstallerController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\SavingsGoalController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SystemUpdateController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +49,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/graficos', [AnalyticsController::class, 'index'])->name('analytics.index');
 
     Route::get('/movimientos/exportar', [TransactionController::class, 'export'])->name('transactions.export');
     Route::get('/movimientos/importar', [TransactionController::class, 'importForm'])->name('transactions.import.form');
@@ -119,7 +122,11 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/integraciones/copias-locales/seleccionar-carpeta', [GoogleIntegrationController::class, 'pickLocalBackupFolder'])->name('integrations.local-backup.pick-folder');
     Route::post('/integraciones/copias-locales/crear', [GoogleIntegrationController::class, 'createLocalBackup'])->name('integrations.local-backup.create');
     Route::post('/integraciones/copias-locales/restaurar', [GoogleIntegrationController::class, 'restoreLocalBackupFromList'])->name('integrations.local-backup.restore');
+    Route::delete('/integraciones/copias-locales/eliminar', [GoogleIntegrationController::class, 'deleteLocalBackup'])->name('integrations.local-backup.destroy');
     Route::get('/integraciones/copias-locales/descargar/{fileName}', [GoogleIntegrationController::class, 'downloadLocalBackupFile'])->name('integrations.local-backup.download');
+
+    Route::get('/actualizaciones', [SystemUpdateController::class, 'index'])->name('updates.index');
+    Route::post('/actualizaciones/importar', [SystemUpdateController::class, 'import'])->name('updates.import');
 
     Route::get('/configuracion', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/configuracion', [SettingsController::class, 'update'])->name('settings.update');

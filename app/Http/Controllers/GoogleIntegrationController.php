@@ -69,6 +69,10 @@ class GoogleIntegrationController extends Controller
             'localBackupDir' => $this->localAutoBackupService->resolveDirectory($user),
             'defaultLocalBackupDir' => $this->localAutoBackupService->defaultDirectory(),
             'autoBackupEnabled' => (bool) $userSetting->auto_backup_enabled,
+            'autoBackupFrequency' => (string) ($userSetting->auto_backup_frequency ?: 'daily'),
+            'autoBackupRetention' => (int) ($userSetting->auto_backup_retention ?: 10),
+            'backupFrequencyOptions' => \App\Models\UserSetting::backupFrequencyOptions(),
+            'nextAutoBackupAt' => $this->localAutoBackupService->nextBackupAt($user),
             'lastLocalBackupAt' => $userSetting->last_local_backup_at,
             'localBackups' => $this->localAutoBackupService->listBackups($user),
             'cloudSyncFolders' => $this->localAutoBackupService->detectCloudSyncFolders(),
@@ -423,14 +427,19 @@ class GoogleIntegrationController extends Controller
 
         $validated = $request->validate([
             'auto_backup_enabled' => ['nullable', 'boolean'],
+            'auto_backup_frequency' => ['nullable', 'string', 'in:daily,every_3_days,weekly,biweekly,monthly'],
+            'auto_backup_retention' => ['nullable', 'integer', 'in:5,10,20,30'],
             'local_backup_directory' => ['nullable', 'string', 'max:255'],
         ]);
 
         try {
+            $enabled = $request->boolean('auto_backup_enabled');
             $this->localAutoBackupService->updateSettings(
                 $user,
-                $request->boolean('auto_backup_enabled'),
-                $validated['local_backup_directory'] ?? null
+                $enabled,
+                $validated['local_backup_directory'] ?? null,
+                (string) ($validated['auto_backup_frequency'] ?? 'daily'),
+                (int) ($validated['auto_backup_retention'] ?? 10)
             );
         } catch (DomainException $exception) {
             return redirect()
@@ -440,7 +449,9 @@ class GoogleIntegrationController extends Controller
 
         return redirect()
             ->route('integrations.index')
-            ->with('status', 'Configuración de copias automáticas guardada correctamente.');
+            ->with('status', $enabled
+                ? 'Configuración de copias automáticas y manuales guardada correctamente.'
+                : 'Modo de copias manuales activado correctamente.');
     }
 
     public function pickLocalBackupFolder(Request $request): JsonResponse
@@ -529,6 +540,28 @@ class GoogleIntegrationController extends Controller
         return response()->download($path, basename($path), [
             'Content-Type' => 'application/json; charset=UTF-8',
         ]);
+    }
+
+    public function deleteLocalBackup(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'file_name' => ['required', 'string', 'max:200'],
+        ]);
+
+        try {
+            $this->localAutoBackupService->deleteBackupByFilename($user, (string) $validated['file_name']);
+        } catch (DomainException $exception) {
+            return redirect()
+                ->route('integrations.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('integrations.index')
+            ->with('status', 'Copia de seguridad eliminada correctamente.');
     }
 
     private function detectMobileAccessUrl(Request $request): string

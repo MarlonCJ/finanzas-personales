@@ -31,7 +31,8 @@ class CategoryController extends Controller
 
         $categories = $user->categories()
             ->whereNull('parent_id')
-            ->with(['children' => fn ($query) => $query->orderBy('name')])
+            ->withCount('transactions')
+            ->with(['children' => fn ($query) => $query->withCount('transactions')->orderBy('name')])
             ->orderBy('name')
             ->get();
 
@@ -53,9 +54,14 @@ class CategoryController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'type']);
 
+        $presetType = $request->string('type')->value();
+        $presetParentId = $request->string('parent_id')->value();
+
         return view('categories.create', [
             'categoryTypes' => CategoryType::cases(),
             'parentCategories' => $parentCategories,
+            'presetType' => in_array($presetType, array_column(CategoryType::cases(), 'value'), true) ? $presetType : null,
+            'presetParentId' => ctype_digit($presetParentId) ? $presetParentId : null,
         ]);
     }
 

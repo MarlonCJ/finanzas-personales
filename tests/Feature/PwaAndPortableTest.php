@@ -18,7 +18,7 @@ class PwaAndPortableTest extends TestCase
         $this->assertFileExists($manifestPath);
         $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertSame('Finanzas Personales', $manifest['name']);
+        $this->assertSame('Fynanzia — Tu dinero, tu control, tu futuro', $manifest['name']);
         $this->assertSame('standalone', $manifest['display']);
         $this->assertFileExists(public_path('sw.js'));
         $this->assertFileExists(public_path('offline.html'));

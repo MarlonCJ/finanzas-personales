@@ -93,16 +93,28 @@ class LocalAutoBackupService
     }
 
     /**
-     * Guarda la configuración de respaldo local/carpeta sincronizada.
+     * Guarda la configuración de respaldo local/carpeta sincronizada, frecuencia y retención.
      */
-    public function updateSettings(User $user, bool $enabled, ?string $directory): UserSetting
-    {
+    public function updateSettings(
+        User $user,
+        bool $enabled,
+        ?string $directory,
+        string $frequency = 'daily',
+        int $retention = 10
+    ): UserSetting {
         $cleanDir = trim((string) $directory);
         $cleanDir = $cleanDir !== '' ? rtrim($cleanDir, '/\\') : null;
 
         if ($cleanDir !== null) {
             $this->ensureWritableDirectory($cleanDir);
         }
+
+        $allowedFrequencies = array_keys(UserSetting::backupFrequencyOptions());
+        if (! in_array($frequency, $allowedFrequencies, true)) {
+            $frequency = 'daily';
+        }
+
+        $retention = max(3, min(50, $retention));
 
         $setting = $user->setting()->firstOrCreate(
             ['user_id' => $user->id],
@@ -111,12 +123,40 @@ class LocalAutoBackupService
 
         $setting->update([
             'auto_backup_enabled' => $enabled,
+            'auto_backup_frequency' => $frequency,
+            'auto_backup_retention' => $retention,
             'local_backup_directory' => $cleanDir,
         ]);
 
         $user->unsetRelation('setting');
 
         return $setting->fresh();
+    }
+
+    public function intervalHoursForFrequency(?string $frequency): int
+    {
+        return match ($frequency) {
+            'every_3_days' => 72,
+            'weekly' => 168,
+            'biweekly' => 360,
+            'monthly' => 720,
+            default => 24,
+        };
+    }
+
+    public function nextBackupAt(User $user): ?CarbonImmutable
+    {
+        $setting = $user->effectiveSetting();
+        if (! $setting->auto_backup_enabled) {
+            return null;
+        }
+
+        $hours = $this->intervalHoursForFrequency($setting->auto_backup_frequency);
+        if ($setting->last_local_backup_at === null) {
+            return CarbonImmutable::now();
+        }
+
+        return CarbonImmutable::instance($setting->last_local_backup_at)->addHours($hours);
     }
 
     /**
@@ -145,7 +185,8 @@ class LocalAutoBackupService
             throw new DomainException("No se pudo escribir el archivo de respaldo en: {$dir}");
         }
 
-        $this->pruneOldBackups($dir);
+        $retention = max(3, min(50, (int) ($user->effectiveSetting()->auto_backup_retention ?: self::MAX_BACKUPS_TO_KEEP)));
+        $this->pruneOldBackups($dir, $retention);
 
         $setting = $user->setting()->firstOrCreate(
             ['user_id' => $user->id],
@@ -163,7 +204,7 @@ class LocalAutoBackupService
     }
 
     /**
-     * Ejecuta una copia silenciosa diaria si está habilitado y han pasado más de 24 horas.
+     * Ejecuta una copia silenciosa automática si está habilitada y se cumplió el intervalo configurado.
      */
     public function ensureDailyBackup(User $user): void
     {
@@ -177,8 +218,9 @@ class LocalAutoBackupService
                 return;
             }
 
+            $hours = $this->intervalHoursForFrequency($setting->auto_backup_frequency);
             $last = $setting->last_local_backup_at;
-            if ($last !== null && $last->gt(now()->subHours(24))) {
+            if ($last !== null && $last->gt(now()->subHours($hours))) {
                 return;
             }
 
@@ -226,7 +268,9 @@ class LocalAutoBackupService
 
         usort($items, static fn (array $a, array $b): int => $b['modified_at']->getTimestamp() <=> $a['modified_at']->getTimestamp());
 
-        return array_slice($items, 0, self::MAX_BACKUPS_TO_KEEP);
+        $retention = max(3, min(50, (int) ($user->effectiveSetting()->auto_backup_retention ?: self::MAX_BACKUPS_TO_KEEP)));
+
+        return array_slice($items, 0, $retention);
     }
 
     /**
@@ -270,6 +314,18 @@ class LocalAutoBackupService
         return $this->fullBackupService->restoreFromJson($user, $json);
     }
 
+    /**
+     * Elimina de forma segura un archivo de respaldo dentro de la carpeta del usuario.
+     */
+    public function deleteBackupByFilename(User $user, string $fileName): void
+    {
+        $fullPath = $this->getBackupFilePath($user, $fileName);
+
+        if (! @unlink($fullPath)) {
+            throw new DomainException('No se pudo eliminar el archivo de copia de seguridad.');
+        }
+    }
+
     private function ensureWritableDirectory(string $dir): void
     {
         if (! is_dir($dir) && ! @mkdir($dir, 0755, true) && ! is_dir($dir)) {
@@ -281,16 +337,16 @@ class LocalAutoBackupService
         }
     }
 
-    private function pruneOldBackups(string $dir): void
+    private function pruneOldBackups(string $dir, int $keep = self::MAX_BACKUPS_TO_KEEP): void
     {
         $files = glob($dir.DIRECTORY_SEPARATOR.'finanzas-*.json') ?: [];
-        if (count($files) <= self::MAX_BACKUPS_TO_KEEP) {
+        if (count($files) <= $keep) {
             return;
         }
 
         usort($files, static fn (string $a, string $b): int => (@filemtime($b) ?: 0) <=> (@filemtime($a) ?: 0));
 
-        foreach (array_slice($files, self::MAX_BACKUPS_TO_KEEP) as $oldFile) {
+        foreach (array_slice($files, $keep) as $oldFile) {
             @unlink($oldFile);
         }
     }

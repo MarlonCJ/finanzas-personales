@@ -1,7 +1,6 @@
 @php
     $authUser = auth()->user();
     $uiSetting = $authUser->effectiveSetting();
-    $palette = $uiSetting->accent_color->palette();
     $avatarUrl = $authUser->avatar_path
         ? route('settings.avatar.show', ['v' => substr(md5($authUser->avatar_path), 0, 8)])
         : null;
@@ -15,19 +14,19 @@
     data-theme="{{ $uiSetting->theme->value }}"
     data-density="{{ $uiSetting->density->value }}"
     data-privacy="{{ $uiSetting->hide_balances ? '1' : '0' }}"
-    style="--brand-50: {{ $palette['50'] }}; --brand-100: {{ $palette['100'] }}; --brand-600: {{ $palette['600'] }}; --brand-700: {{ $palette['700'] }}; --brand-800: {{ $palette['800'] }};"
 >
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="{{ $palette['700'] }}">
+    <meta name="theme-color" content="#0a2a66">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-    <link rel="apple-touch-icon" href="/icons/icon-192.png">
-    <title>@yield('title', config('app.name', 'Finanzas Personales'))</title>
+    <link rel="manifest" href="/manifest.webmanifest?v=fynanzia2">
+    <link rel="icon" type="image/x-icon" href="/icons/app.ico?v=fynanzia2">
+    <link rel="icon" type="image/png" href="/icons/icon-192.png?v=fynanzia2">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png?v=fynanzia2">
+    <title>@yield('title', config('fynanzia.name', 'Fynanzia'))</title>
     @if ($uiSetting->theme === \App\Enums\UiTheme::System)
         <script>
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -89,9 +88,12 @@
                 @click="mobileMenuOpen = false"
             ></div>
 
-            <div class="fixed inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-slate-900 text-slate-100 shadow-xl">
-                <div class="flex h-16 items-center justify-between border-b border-slate-800 px-5">
-                    <span class="text-base font-bold tracking-tight text-white">{{ config('app.name', 'Finanzas Personales') }}</span>
+            <div class="fixed inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#071a3f] text-slate-100 shadow-xl">
+                <div class="flex h-16 items-center justify-between border-b border-white/10 px-4">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <img src="/icons/icon-192.png?v=fynanzia2" alt="Fynanzia" class="h-8 w-8 rounded-lg bg-white p-0.5 shadow-2xs">
+                        <span class="truncate text-base font-extrabold tracking-tight text-white">FYNANZIA</span>
+                    </div>
                     <button
                         type="button"
                         @click="mobileMenuOpen = false"
@@ -104,9 +106,46 @@
                     </button>
                 </div>
 
-                <nav class="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
+                <nav class="sidebar-scroll flex-1 space-y-1.5 overflow-y-auto px-3 py-4 text-base">
                     @include('layouts.partials.nav-links')
                 </nav>
+
+                {{-- Accesos rápidos en móvil: Privacidad + Tutorial + Pantalla completa --}}
+                <div class="border-t border-slate-800 px-3 py-2.5 space-y-1">
+                    <button
+                        type="button"
+                        @click="togglePrivacy()"
+                        class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white"
+                    >
+                        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                        </svg>
+                        <span x-text="privacyMode ? 'Mostrar saldos' : 'Modo privacidad'"></span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="mobileMenuOpen = false; $dispatch('open-onboarding-tutorial')"
+                        class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white"
+                    >
+                        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
+                        </svg>
+                        <span>Tutorial de inicio</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="mobileMenuOpen = false; toggleFullscreen()"
+                        class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white"
+                    >
+                        <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                        </svg>
+                        <span x-text="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"></span>
+                    </button>
+                </div>
 
                 <div class="border-t border-slate-800 p-4">
                     <button
@@ -145,18 +184,15 @@
         {{-- Desktop sidebar --}}
         <aside
             :class="sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'"
-            class="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:flex-col bg-slate-900 text-slate-100 transition-all duration-200"
+            class="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:flex-col bg-[#071a3f] text-slate-100 transition-all duration-200"
         >
-            <div class="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-4">
+            <div class="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
-                        </svg>
-                    </span>
-                    <span x-show="!sidebarCollapsed" class="truncate text-base font-bold tracking-tight text-white">
-                        {{ config('app.name', 'Finanzas Personales') }}
-                    </span>
+                    <img src="/icons/icon-192.png?v=fynanzia2" alt="Fynanzia" class="h-9 w-9 shrink-0 rounded-xl bg-white p-0.5 shadow-2xs">
+                    <div x-show="!sidebarCollapsed" class="min-w-0">
+                        <span class="block truncate text-base font-extrabold tracking-wide text-white">FYNANZIA</span>
+                        <span class="block truncate text-[10px] font-medium text-[#00c48c]">Tu dinero, tu control</span>
+                    </div>
                 </div>
 
                 <button
@@ -291,5 +327,84 @@
 
     {{-- Modal interactivo del Tutorial de Inicio --}}
     <x-onboarding-tutorial :auto-open="$shouldAutoOpenTutorial" />
+
+    {{-- Modal de confirmación corporativo Fynanzia (reemplaza confirm() nativo que muestra la IP) --}}
+    <div
+        id="fynanziaConfirmModal"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+    >
+        <div class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center gap-3 border-b border-slate-100 bg-[#071a3f] px-5 py-3.5 text-white">
+                <img src="/icons/icon-192.png?v=fynanzia2" alt="Fynanzia" class="h-7 w-7 rounded-lg bg-white p-0.5">
+                <span class="text-sm font-extrabold tracking-wide">Fynanzia</span>
+            </div>
+            <div class="p-5">
+                <p id="fynanziaConfirmText" class="text-sm leading-relaxed text-slate-700"></p>
+                <div class="mt-5 flex items-center justify-end gap-2.5">
+                    <button
+                        type="button"
+                        id="fynanziaConfirmCancel"
+                        class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="button"
+                        id="fynanziaConfirmAccept"
+                        class="rounded-xl bg-[#0a2a66] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#071e4a]"
+                    >
+                        Confirmar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const modal = document.getElementById('fynanziaConfirmModal');
+            const textEl = document.getElementById('fynanziaConfirmText');
+            const btnCancel = document.getElementById('fynanziaConfirmCancel');
+            const btnAccept = document.getElementById('fynanziaConfirmAccept');
+            let pendingForm = null;
+
+            function closeModal() {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                pendingForm = null;
+            }
+
+            btnCancel.addEventListener('click', closeModal);
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+            btnAccept.addEventListener('click', () => {
+                if (pendingForm) {
+                    const formToSubmit = pendingForm;
+                    closeModal();
+                    formToSubmit.dataset.fynanziaConfirmed = '1';
+                    formToSubmit.submit();
+                }
+            });
+
+            document.querySelectorAll('form[onsubmit]').forEach((form) => {
+                const raw = form.getAttribute('onsubmit') || '';
+                const match = raw.match(/confirm\((['"])([\s\S]*?)\1\)/);
+                if (!match) return;
+                const message = match[2];
+                form.removeAttribute('onsubmit');
+                form.addEventListener('submit', (e) => {
+                    if (form.dataset.fynanziaConfirmed === '1') {
+                        return;
+                    }
+                    e.preventDefault();
+                    pendingForm = form;
+                    textEl.textContent = message;
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                });
+            });
+        })();
+    </script>
 </body>
 </html>

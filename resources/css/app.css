@@ -11,11 +11,29 @@
 }
 
 :root {
-    --brand-50: #f0fdfa;
-    --brand-100: #ccfbf1;
-    --brand-600: #0d9488;
-    --brand-700: #0f766e;
-    --brand-800: #115e59;
+    --brand-50: #e6fbf4;
+    --brand-100: #ccf7e8;
+    --brand-600: #00c48c;
+    --brand-700: #0a2a66;
+    --brand-800: #071e4a;
+    --fynanzia-navy: #0a2a66;
+    --fynanzia-navy-dark: #06183b;
+    --fynanzia-mint: #00c48c;
+}
+
+@keyframes fynanziaFadeUp {
+    from { opacity: 0; transform: translateY(18px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fynanziaLogoFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+.animate-fynanzia-in {
+    animation: fynanziaFadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-fynanzia-float {
+    animation: fynanziaLogoFloat 3.4s ease-in-out infinite;
 }
 
 [x-cloak] {

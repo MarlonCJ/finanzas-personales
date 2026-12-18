@@ -35,7 +35,7 @@ class InstallerTest extends TestCase
         // 1. Carga del wizard cuando no está instalado
         $this->get(route('installer.index'))
             ->assertOk()
-            ->assertSee('Asistente de instalación');
+            ->assertSee('Asistente Fynanzia');
 
         // 2. Prueba de conexión SQLite
         $this->postJson(route('installer.test-db'), [

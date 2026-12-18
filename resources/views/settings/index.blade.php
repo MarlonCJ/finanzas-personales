@@ -210,29 +210,20 @@
                     </div>
                 </div>
 
-                {{-- Selector visual interactivo de colores de acento --}}
-                <div class="mt-5">
-                    <span class="block text-sm font-medium text-slate-700">Color principal de la interfaz</span>
-                    <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                        @foreach ($accentColors as $accent)
-                            <label
-                                @click="applyAccent('{{ $accent->value }}')"
-                                :class="accent === '{{ $accent->value }}' ? 'border-teal-600 bg-teal-50 ring-2 ring-teal-600/30' : 'border-slate-200 hover:bg-slate-50'"
-                                class="flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-xs font-medium transition"
-                            >
-                                <input
-                                    type="radio"
-                                    name="accent_color"
-                                    value="{{ $accent->value }}"
-                                    x-model="accent"
-                                    class="sr-only"
-                                >
-                                <span class="h-5 w-5 shrink-0 rounded-full shadow-2xs" style="background-color: {{ $accent->swatchHex() }}"></span>
-                                <span class="truncate text-slate-700">{{ $accent->label() }}</span>
-                            </label>
-                        @endforeach
+                {{-- Identidad corporativa fija de Fynanzia (sin cambio de color) --}}
+                <input type="hidden" name="accent_color" value="{{ $selectedAccent }}">
+                <div class="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div class="flex items-center gap-3">
+                        <img src="/icons/icon-192.png" alt="Fynanzia" class="h-11 w-11 rounded-xl bg-white p-1 shadow-2xs ring-1 ring-slate-200">
+                        <div>
+                            <p class="text-sm font-bold text-slate-900">Identidad oficial Fynanzia · v{{ config('fynanzia.version') }}</p>
+                            <p class="text-xs text-slate-500">{{ config('fynanzia.tagline') }} · Desarrollado por <a href="{{ config('fynanzia.website') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-teal-700 hover:underline">{{ config('fynanzia.creator') }}</a></p>
+                        </div>
                     </div>
-                    @error('accent_color') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    <div class="flex items-center gap-1.5">
+                        <span class="h-5 w-5 rounded-full ring-1 ring-black/10" style="background-color: #0a2a66" title="Azul corporativo Fynanzia"></span>
+                        <span class="h-5 w-5 rounded-full ring-1 ring-black/10" style="background-color: #00c48c" title="Verde menta Fynanzia"></span>
+                    </div>
                 </div>
             </div>
 

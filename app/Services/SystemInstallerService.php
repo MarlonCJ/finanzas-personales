@@ -171,9 +171,10 @@ class SystemInstallerService
         }
 
         $driver = (string) ($data['db_connection'] ?? 'sqlite');
+        $pendingEnvPairs = null;
 
         if ($writeEnv && ! app()->runningUnitTests()) {
-            $this->configureRuntimeAndEnv($driver, $data);
+            $pendingEnvPairs = $this->configureRuntimeConnection($driver, $data);
 
             try {
                 Artisan::call('migrate', ['--force' => true]);
@@ -220,6 +221,14 @@ class SystemInstallerService
                 $this->createDesktopShortcut();
             }
             $this->registerWindowsControlPanel();
+
+            // Escribir .env al finalizar la respuesta HTTP para evitar que `php artisan serve`
+            // reinicie el worker a mitad del POST /instalar/ejecutar (ERR_CONNECTION_REFUSED).
+            if (is_array($pendingEnvPairs) && $pendingEnvPairs !== []) {
+                app()->terminating(function () use ($pendingEnvPairs): void {
+                    $this->updateEnvValues($pendingEnvPairs);
+                });
+            }
         }
 
         return $user;
@@ -303,11 +312,11 @@ PS;
                 $ps = <<<PS
 \$Wsh = New-Object -ComObject WScript.Shell
 \$Desktop = [Environment]::GetFolderPath('Desktop')
-\$Shortcut = \$Wsh.CreateShortcut((Join-Path \$Desktop 'Finanzas Personales.lnk'))
+\$Shortcut = \$Wsh.CreateShortcut((Join-Path \$Desktop 'Fynanzia.lnk'))
 \$Shortcut.TargetPath = '{$launcherEsc}'
 \$Shortcut.WorkingDirectory = '{$workDirEsc}'
 \$Shortcut.IconLocation = '{$iconEsc},0'
-\$Shortcut.Description = 'Abrir Finanzas Personales'
+\$Shortcut.Description = 'Abrir Fynanzia — Tu dinero, tu control, tu futuro'
 \$Shortcut.Save()
 PS;
 
@@ -379,9 +388,9 @@ PS;
             $ps = <<<PS
 \$RegPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FinanzasPersonales'
 New-Item -Path \$RegPath -Force | Out-Null
-Set-ItemProperty -Path \$RegPath -Name 'DisplayName' -Value 'Finanzas Personales'
-Set-ItemProperty -Path \$RegPath -Name 'DisplayVersion' -Value '1.0.0'
-Set-ItemProperty -Path \$RegPath -Name 'Publisher' -Value 'Finanzas Personales'
+Set-ItemProperty -Path \$RegPath -Name 'DisplayName' -Value 'Fynanzia'
+Set-ItemProperty -Path \$RegPath -Name 'DisplayVersion' -Value '1.2.0'
+Set-ItemProperty -Path \$RegPath -Name 'Publisher' -Value 'PulsoDigitalWeb (pulsodigitalweb.com)'
 Set-ItemProperty -Path \$RegPath -Name 'DisplayIcon' -Value '{$iconEsc}'
 Set-ItemProperty -Path \$RegPath -Name 'InstallLocation' -Value '{$installEsc}'
 Set-ItemProperty -Path \$RegPath -Name 'UninstallString' -Value '{$uninstallCmdEsc}'
@@ -481,9 +490,13 @@ PS;
     }
 
     /**
+     * Configura la conexión de base de datos en tiempo de ejecución y devuelve los valores
+     * para persistir en .env una vez enviada la respuesta HTTP.
+     *
      * @param  array<string, mixed>  $data
+     * @return array<string, string>
      */
-    private function configureRuntimeAndEnv(string $driver, array $data): void
+    private function configureRuntimeConnection(string $driver, array $data): array
     {
         if ($driver === 'sqlite') {
             $customDir = trim((string) ($data['data_directory'] ?? ''));
@@ -508,18 +521,16 @@ PS;
             // Usar barras normales (/) en .env para evitar secuencias de escape de Dotenv en Windows (ej. \f)
             $envSafePath = str_replace('\\', '/', $sqlitePath);
 
-            $this->updateEnvValues([
-                'APP_NAME' => '"'.str_replace('"', '', trim((string) ($data['app_name'] ?? 'Finanzas Personales'))).'"',
-                'DB_CONNECTION' => 'sqlite',
-                'DB_DATABASE' => '"'.str_replace('"', '', $envSafePath).'"',
-            ]);
-
             Config::set('database.default', 'sqlite');
             Config::set('database.connections.sqlite.database', $envSafePath);
             DB::purge('sqlite');
             DB::reconnect('sqlite');
 
-            return;
+            return [
+                'APP_NAME' => '"'.str_replace('"', '', trim((string) ($data['app_name'] ?? 'Fynanzia'))).'"',
+                'DB_CONNECTION' => 'sqlite',
+                'DB_DATABASE' => '"'.str_replace('"', '', $envSafePath).'"',
+            ];
         }
 
         $host = trim((string) ($data['db_host'] ?? '127.0.0.1'));
@@ -528,16 +539,6 @@ PS;
         $username = trim((string) ($data['db_username'] ?? 'root'));
         $password = (string) ($data['db_password'] ?? '');
 
-        $this->updateEnvValues([
-            'APP_NAME' => '"'.str_replace('"', '', trim((string) ($data['app_name'] ?? 'Finanzas Personales'))).'"',
-            'DB_CONNECTION' => 'mysql',
-            'DB_HOST' => $host,
-            'DB_PORT' => $port,
-            'DB_DATABASE' => $database,
-            'DB_USERNAME' => $username,
-            'DB_PASSWORD' => $password !== '' ? '"'.str_replace('"', '\"', $password).'"' : '',
-        ]);
-
         Config::set('database.default', 'mysql');
         Config::set('database.connections.mysql.host', $host);
         Config::set('database.connections.mysql.port', $port);
@@ -545,6 +546,16 @@ PS;
         Config::set('database.connections.mysql.username', $username);
         Config::set('database.connections.mysql.password', $password);
         DB::purge('mysql');
+
+        return [
+            'APP_NAME' => '"'.str_replace('"', '', trim((string) ($data['app_name'] ?? 'Fynanzia'))).'"',
+            'DB_CONNECTION' => 'mysql',
+            'DB_HOST' => $host,
+            'DB_PORT' => $port,
+            'DB_DATABASE' => $database,
+            'DB_USERNAME' => $username,
+            'DB_PASSWORD' => $password !== '' ? '"'.str_replace('"', '\"', $password).'"' : '',
+        ];
     }
 
     /**
@@ -563,7 +574,8 @@ PS;
             return;
         }
 
-        $content = (string) file_get_contents($envPath);
+        $original = (string) file_get_contents($envPath);
+        $content = $original;
 
         foreach ($pairs as $key => $rawValue) {
             $safeValue = preg_replace('/[\r\n]+/', '', $rawValue) ?? '';
@@ -577,6 +589,8 @@ PS;
             }
         }
 
-        file_put_contents($envPath, $content);
+        if ($content !== $original) {
+            file_put_contents($envPath, $content);
+        }
     }
 }

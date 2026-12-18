@@ -1,10 +1,11 @@
-const CACHE_NAME = 'finanzas-static-v1';
+const CACHE_NAME = 'fynanzia-static-v2';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_ASSETS = [
     OFFLINE_URL,
     '/manifest.webmanifest',
-    '/icons/icon-192.png',
-    '/icons/icon-512.png',
+    '/icons/icon-192.png?v=fynanzia2',
+    '/icons/icon-512.png?v=fynanzia2',
+    '/images/fynanzia-logo.png',
 ];
 
 self.addEventListener('install', (event) => {

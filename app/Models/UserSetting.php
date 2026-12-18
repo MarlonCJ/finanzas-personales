@@ -26,6 +26,8 @@ class UserSetting extends Model
         'default_landing_route',
         'onboarding_completed_at',
         'auto_backup_enabled',
+        'auto_backup_frequency',
+        'auto_backup_retention',
         'local_backup_directory',
         'last_local_backup_at',
     ];
@@ -44,6 +46,7 @@ class UserSetting extends Model
             'show_decimals' => 'boolean',
             'onboarding_completed_at' => 'datetime',
             'auto_backup_enabled' => 'boolean',
+            'auto_backup_retention' => 'integer',
             'last_local_backup_at' => 'datetime',
         ];
     }
@@ -71,8 +74,24 @@ class UserSetting extends Model
             'default_landing_route' => 'dashboard',
             'onboarding_completed_at' => null,
             'auto_backup_enabled' => true,
+            'auto_backup_frequency' => 'daily',
+            'auto_backup_retention' => 10,
             'local_backup_directory' => null,
             'last_local_backup_at' => null,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function backupFrequencyOptions(): array
+    {
+        return [
+            'daily' => 'Cada día (recomendado)',
+            'every_3_days' => 'Cada 3 días',
+            'weekly' => 'Cada semana (7 días)',
+            'biweekly' => 'Cada 15 días',
+            'monthly' => 'Cada mes (30 días)',
         ];
     }
 
