@@ -95,6 +95,22 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<PaymentCommitment, $this>
+     */
+    public function paymentCommitments(): HasMany
+    {
+        return $this->hasMany(PaymentCommitment::class);
+    }
+
+    /**
+     * @return HasMany<PaymentCommitmentLog, $this>
+     */
+    public function paymentCommitmentLogs(): HasMany
+    {
+        return $this->hasMany(PaymentCommitmentLog::class);
+    }
+
+    /**
      * @return HasOne<UserSetting, $this>
      */
     public function setting(): HasOne

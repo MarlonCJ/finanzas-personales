@@ -12,6 +12,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleIntegrationController;
 use App\Http\Controllers\InstallerController;
+use App\Http\Controllers\PaymentCommitmentController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\SavingsGoalController;
 use App\Http\Controllers\SettingsController;
@@ -79,6 +80,25 @@ Route::middleware('auth')->group(function (): void {
         ->except(['show'])
         ->parameters(['recurrentes' => 'recurringTransaction'])
         ->names('recurring');
+
+    Route::get('/compromisos', [PaymentCommitmentController::class, 'index'])
+        ->name('commitments.index');
+    Route::post('/compromisos', [PaymentCommitmentController::class, 'store'])
+        ->name('commitments.store');
+    Route::post('/compromisos/procesar-automaticos', [PaymentCommitmentController::class, 'processDue'])
+        ->name('commitments.process-due');
+    Route::get('/compromisos/{paymentCommitment}/editar', [PaymentCommitmentController::class, 'edit'])
+        ->name('commitments.edit');
+    Route::put('/compromisos/{paymentCommitment}', [PaymentCommitmentController::class, 'update'])
+        ->name('commitments.update');
+    Route::delete('/compromisos/{paymentCommitment}', [PaymentCommitmentController::class, 'destroy'])
+        ->name('commitments.destroy');
+    Route::post('/compromisos/{paymentCommitment}/pagar', [PaymentCommitmentController::class, 'pay'])
+        ->name('commitments.pay');
+    Route::patch('/compromisos/{paymentCommitment}/estado', [PaymentCommitmentController::class, 'toggleStatus'])
+        ->name('commitments.toggle-status');
+    Route::patch('/compromisos/{paymentCommitment}/autopago', [PaymentCommitmentController::class, 'toggleAutoPay'])
+        ->name('commitments.toggle-autopay');
 
     Route::post('/metas/{savingsGoal}/aportar', [SavingsGoalController::class, 'contribute'])
         ->name('goals.contribute');

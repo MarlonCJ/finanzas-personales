@@ -292,6 +292,7 @@
       <button class="drawer-item" data-drawer="transactions" onclick="goToSection('transactions')"><span class="ico">💸</span>Movimientos</button>
       <button class="drawer-item" data-drawer="budgets" onclick="goToSection('budgets')"><span class="ico">📊</span>Presupuestos</button>
       <button class="drawer-item" data-drawer="recurring" onclick="goToSection('recurring')"><span class="ico">🔁</span>Pagos recurrentes</button>
+      <button class="drawer-item" data-drawer="commitments" onclick="goToSection('commitments')"><span class="ico">🔔</span>Compromisos y Pagos</button>
       <button class="drawer-item" data-drawer="goals" onclick="goToSection('goals')"><span class="ico">🎯</span>Metas de ahorro</button>
       <button class="drawer-item" data-drawer="accounts" onclick="goToSection('accounts')"><span class="ico">💳</span>Cuentas</button>
       <button class="drawer-item" data-drawer="categories" onclick="goToSection('categories')"><span class="ico">🏷️</span>Categorías</button>
@@ -309,7 +310,7 @@
     </nav>
 
     <div class="drawer-footer">
-      <div style="font-size:12.5px;color:#94a3b8;text-align:center;">Fynanzia v1.3 · pulsodigitalweb.com</div>
+      <div style="font-size:12.5px;color:#94a3b8;text-align:center;">Fynanzia v1.5 · pulsodigitalweb.com</div>
     </div>
   </aside>
 </div>
@@ -366,8 +367,8 @@
       </div>
 
       <div class="quick-grid">
+        <button class="quick-tile" onclick="switchTab('commitments')"><span class="ico">🔔</span><span>Compromisos</span></button>
         <button class="quick-tile" onclick="switchTab('budgets')"><span class="ico">📊</span><span>Presupuestos</span></button>
-        <button class="quick-tile" onclick="switchTab('recurring')"><span class="ico">🔁</span><span>Recurrentes</span></button>
         <button class="quick-tile" onclick="switchTab('goals')"><span class="ico">🎯</span><span>Metas</span></button>
         <button class="quick-tile" onclick="switchTab('backups')"><span class="ico">💾</span><span>Copias</span></button>
       </div>
@@ -417,6 +418,38 @@
         <button class="btn btn-primary btn-sm" onclick="openRecurringModal()">+ Recurrente</button>
       </div>
       <div class="card" id="recurringList"></div>
+    </section>
+
+    <!-- 4B. COMPROMISOS Y RECORDATORIOS DE PAGO -->
+    <section id="tab-commitments" class="hidden">
+      <div class="section-title">
+        <h2>Compromisos y pagos</h2>
+        <div class="row-gap">
+          <button class="btn btn-secondary btn-sm" onclick="runDueCommitmentsNow()">⚡ Auto hoy</button>
+          <button class="btn btn-primary btn-sm" onclick="openCommitmentModal()">+ Compromiso</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:12px;">
+        <div class="kpi">
+          <label>Activos / Auto</label>
+          <div class="val" id="kpiCommitActive">0 / 0</div>
+        </div>
+        <div class="kpi">
+          <label>Pagado este mes</label>
+          <div class="val neg money" id="kpiCommitPaid">$ 0</div>
+        </div>
+      </div>
+
+      <div class="section-title">
+        <h2>Compromisos programados</h2>
+      </div>
+      <div class="card" id="commitmentsList"></div>
+
+      <div class="section-title">
+        <h2>Trazabilidad de pagos realizados</h2>
+      </div>
+      <div class="card" id="commitmentLogsList"></div>
     </section>
 
     <!-- 5. METAS DE AHORRO -->
@@ -717,6 +750,72 @@
   </div>
 </div>
 
+<!-- MODAL COMPROMISO DE PAGO -->
+<div id="commitmentModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('commitmentModal')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Nuevo compromiso de pago</h3>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('commitmentModal')">Cerrar</button>
+    </div>
+    <div class="field">
+      <label>Nombre del pago o compromiso *</label>
+      <input id="cmTitle" placeholder="Ej. Arriendo, Internet, Cuota crédito">
+    </div>
+    <div class="field">
+      <label>Proveedor / Acreedor (opcional)</label>
+      <input id="cmCreditor" placeholder="Ej. Bancolombia, Claro, EPM">
+    </div>
+    <div class="field">
+      <label>Monto *</label>
+      <input id="cmAmount" type="number" step="0.01" inputmode="decimal" placeholder="0">
+    </div>
+    <div class="field">
+      <label>Cuenta desde donde se descontará *</label>
+      <select id="cmAccount"></select>
+    </div>
+    <div class="field">
+      <label>Categoría de gasto</label>
+      <select id="cmCategory"></select>
+    </div>
+    <div class="field">
+      <label>Frecuencia</label>
+      <select id="cmSchedule" onchange="document.getElementById('cmCustomDaysWrap').classList.toggle('hidden', this.value !== 'custom_days')">
+        <option value="once">Fecha única personalizada</option>
+        <option value="monthly" selected>Mensual</option>
+        <option value="biweekly">Quincenal (cada 15 días)</option>
+        <option value="weekly">Semanal (cada 7 días)</option>
+        <option value="custom_days">Personalizada (cada N días)</option>
+      </select>
+    </div>
+    <div class="field hidden" id="cmCustomDaysWrap">
+      <label>Repetir cada cuántos días *</label>
+      <input id="cmCustomDays" type="number" min="1" max="365" value="30">
+    </div>
+    <div class="field">
+      <label>Fecha programada de pago *</label>
+      <input id="cmDate" type="date">
+    </div>
+    <div class="field">
+      <label>Avisar con anticipación (días)</label>
+      <input id="cmRemindDays" type="number" min="0" max="60" value="3">
+    </div>
+    <div class="field" style="background:var(--brand-50);border:1.5px solid var(--brand-600);border-radius:12px;padding:10px 12px;">
+      <label style="display:flex;align-items:flex-start;gap:10px;margin:0;cursor:pointer;">
+        <input id="cmAutoPay" type="checkbox" style="width:18px;height:18px;margin-top:2px;">
+        <span>
+          <strong style="display:block;font-size:13.5px;color:#0a2a66;">⚡ Activar pago automático desde la cuenta</strong>
+          <small style="color:#334155;font-weight:400;">Al llegar la fecha, Fynanzia descontará automáticamente el monto de la cuenta seleccionada y emitirá una notificación.</small>
+        </span>
+      </label>
+    </div>
+    <div class="field">
+      <label>Notas / referencia</label>
+      <input id="cmNotes" placeholder="Opcional">
+    </div>
+    <button class="btn btn-primary btn-block" onclick="saveCommitment()">Guardar compromiso</button>
+  </div>
+</div>
+
 <!-- MODAL CENTRO DE NOTIFICACIONES FYNANZIA -->
 <div id="notifModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('notifModal')">
   <div class="modal-sheet">
@@ -802,6 +901,7 @@ const SECTION_META = {
   transactions: { title: 'Movimientos', sub: 'Ingresos, gastos y transferencias' },
   budgets:      { title: 'Presupuestos', sub: 'Límites de gasto del mes' },
   recurring:    { title: 'Recurrentes', sub: 'Pagos e ingresos fijos' },
+  commitments:  { title: 'Compromisos', sub: 'Recordatorios, pagos automáticos y trazabilidad' },
   goals:        { title: 'Metas de ahorro', sub: 'Seguimiento de objetivos' },
   accounts:     { title: 'Cuentas', sub: 'Efectivo, bancos y tarjetas' },
   categories:   { title: 'Categorías', sub: 'Organiza tus movimientos' },
@@ -881,6 +981,8 @@ function loadState() {
       const parsed = JSON.parse(raw);
       parsed.budgets = Array.isArray(parsed.budgets) ? parsed.budgets : [];
       parsed.recurring_transactions = Array.isArray(parsed.recurring_transactions) ? parsed.recurring_transactions : [];
+      parsed.payment_commitments = Array.isArray(parsed.payment_commitments) ? parsed.payment_commitments : [];
+      parsed.payment_commitment_logs = Array.isArray(parsed.payment_commitment_logs) ? parsed.payment_commitment_logs : [];
       parsed.savings_goals = Array.isArray(parsed.savings_goals) ? parsed.savings_goals : [];
       parsed.accounts = Array.isArray(parsed.accounts) ? parsed.accounts : [];
       parsed.categories = Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : defaultCategories();
@@ -914,6 +1016,8 @@ function loadState() {
     transactions: [],
     budgets: [],
     recurring_transactions: [],
+    payment_commitments: [],
+    payment_commitment_logs: [],
     savings_goals: [],
     planned_expense_events: []
   };
@@ -975,6 +1079,41 @@ document.addEventListener('click', (e) => {
 
 function computeNotifications() {
   const list = [];
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const sevenDaysAgoMs = Date.now() - 7 * 86400000;
+
+  // 1. Pagos de compromisos ejecutados recientemente (últimos 7 días)
+  (state.payment_commitment_logs || []).slice(0, 6).forEach(log => {
+    const paidMs = new Date(log.paid_at || 0).getTime();
+    if (paidMs >= sevenDaysAgoMs) {
+      const acc = state.accounts.find(a => a.id === Number(log.account_id));
+      const modeTitle = log.execution_mode === 'automatic'
+        ? `⚡ Pago automático ejecutado: ${log.title}`
+        : `✓ Pago realizado: ${log.title}`;
+      list.push({
+        title: modeTitle,
+        msg: `Fynanzia descontó ${formatMoney(log.amount)} de «${acc?.name || log.account_name || 'cuenta'}». Saldo restante: ${formatMoney(log.balance_after)}.`,
+        tab: 'commitments'
+      });
+    }
+  });
+
+  // 2. Recordatorios de compromisos próximos o vencidos
+  (state.payment_commitments || []).forEach(c => {
+    if (c.status !== 'active' || !c.next_due_date) return;
+    const diffDays = Math.round((new Date(c.next_due_date + 'T00:00:00') - new Date(todayStr + 'T00:00:00')) / 86400000);
+    const remind = Number(c.remind_days_before ?? 3);
+    if (diffDays < 0 || diffDays <= remind) {
+      const acc = state.accounts.find(a => a.id === Number(c.account_id));
+      const modeText = c.auto_pay ? 'Pago automático activo' : 'Pago manual';
+      list.push({
+        title: diffDays < 0 ? `Compromiso vencido: ${c.title}` : `Recordatorio de pago: ${c.title}`,
+        msg: `${formatMoney(c.amount)} vence el ${c.next_due_date} · ${modeText} desde «${acc?.name || 'cuenta'}».`,
+        tab: 'commitments'
+      });
+    }
+  });
+
   const ym = new Date().toISOString().slice(0, 7);
   const spentByCat = {};
   state.transactions.forEach(t => {
@@ -1118,7 +1257,11 @@ function bootApp() {
   const showAlert = state.settings.show_sync_prompt !== false && !syncBannerDismissed;
   document.getElementById('syncAlertCard').classList.toggle('hidden', !showAlert);
 
+  const autoCount = processDueAutomaticCommitments(true);
   switchTab(currentTab);
+  if (autoCount > 0) {
+    showToast(`Se ejecutaron ${autoCount} pago(s) automático(s) de compromisos.`);
+  }
   if (!state.settings.tutorial_seen) {
     openTutorial(0);
   }
@@ -1486,6 +1629,233 @@ function deleteRecurring(index) {
   });
 }
 
+/* COMPROMISOS Y RECORDATORIOS DE PAGO */
+function commitmentScheduleLabel(type, customDays) {
+  if (type === 'once') return 'Única vez';
+  if (type === 'weekly') return 'Semanal';
+  if (type === 'biweekly') return 'Quincenal';
+  if (type === 'custom_days') return `Cada ${Math.max(1, Number(customDays || 30))} días`;
+  return 'Mensual';
+}
+
+function advanceCommitmentDate(dateStr, scheduleType, customDays) {
+  if (scheduleType === 'once') return null;
+  const d = new Date((dateStr || new Date().toISOString().slice(0, 10)) + 'T12:00:00');
+  if (scheduleType === 'weekly') d.setDate(d.getDate() + 7);
+  else if (scheduleType === 'biweekly') d.setDate(d.getDate() + 15);
+  else if (scheduleType === 'custom_days') d.setDate(d.getDate() + Math.max(1, Number(customDays || 30)));
+  else d.setMonth(d.getMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function openCommitmentModal() {
+  if (!state.accounts.length) {
+    showToast('Primero crea una cuenta para asociar el compromiso');
+    return switchTab('accounts');
+  }
+  document.getElementById('cmTitle').value = '';
+  document.getElementById('cmCreditor').value = '';
+  document.getElementById('cmAmount').value = '';
+  document.getElementById('cmSchedule').value = 'monthly';
+  document.getElementById('cmCustomDays').value = '30';
+  document.getElementById('cmCustomDaysWrap').classList.add('hidden');
+  document.getElementById('cmDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('cmRemindDays').value = '3';
+  document.getElementById('cmAutoPay').checked = true;
+  document.getElementById('cmNotes').value = '';
+
+  const accSel = document.getElementById('cmAccount');
+  accSel.innerHTML = state.accounts.map(a =>
+    `<option value="${a.id}">${escapeHtml(a.name)} — Saldo: ${formatMoney(a.current_balance)}</option>`
+  ).join('');
+
+  const catSel = document.getElementById('cmCategory');
+  const expCats = state.categories.filter(c => c.type === 'expense');
+  catSel.innerHTML = '<option value="">Sin categoría</option>' + expCats.map(c =>
+    `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+  ).join('');
+
+  openModal('commitmentModal');
+}
+
+function saveCommitment() {
+  const title = document.getElementById('cmTitle').value.trim();
+  const creditor = document.getElementById('cmCreditor').value.trim();
+  const amountCents = toCents(document.getElementById('cmAmount').value);
+  const accountId = Number(document.getElementById('cmAccount').value);
+  const categoryId = Number(document.getElementById('cmCategory').value || 0) || null;
+  const scheduleType = document.getElementById('cmSchedule').value || 'monthly';
+  const customDays = scheduleType === 'custom_days' ? Math.max(1, Number(document.getElementById('cmCustomDays').value || 30)) : null;
+  const nextDueDate = document.getElementById('cmDate').value || new Date().toISOString().slice(0, 10);
+  const remindDays = Math.max(0, Math.min(60, Number(document.getElementById('cmRemindDays').value || 3)));
+  const autoPay = document.getElementById('cmAutoPay').checked;
+  const notes = document.getElementById('cmNotes').value.trim();
+
+  if (!title || amountCents <= 0 || !accountId) {
+    return showToast('Completa nombre, monto y cuenta de débito');
+  }
+
+  state.payment_commitments = state.payment_commitments || [];
+  const item = {
+    id: nextId(state.payment_commitments),
+    title,
+    creditor,
+    amount: fromCents(amountCents),
+    account_id: accountId,
+    category_id: categoryId,
+    schedule_type: scheduleType,
+    custom_interval_days: customDays,
+    next_due_date: nextDueDate,
+    remind_days_before: remindDays,
+    auto_pay: autoPay,
+    status: 'active',
+    notes,
+    last_paid_at: null
+  };
+  state.payment_commitments.push(item);
+  saveState();
+  closeModal('commitmentModal');
+
+  const executed = processDueAutomaticCommitments(true);
+  renderAll();
+  if (executed > 0) {
+    showToast(`Compromiso guardado y ${executed} pago(s) automático(s) descontado(s) de la cuenta`);
+  } else {
+    showToast(`Compromiso «${title}» programado correctamente`);
+  }
+}
+
+function executeCommitmentPayment(id, mode = 'manual') {
+  const c = (state.payment_commitments || []).find(x => x.id === id);
+  if (!c || c.status === 'completed') return false;
+  const acc = state.accounts.find(a => a.id === Number(c.account_id));
+  if (!acc) {
+    if (mode === 'manual') showToast('La cuenta configurada ya no existe');
+    return false;
+  }
+
+  const balanceBefore = String(acc.current_balance);
+  const amountCents = toCents(c.amount);
+  const today = new Date().toISOString().slice(0, 10);
+  const scheduledFor = c.next_due_date || today;
+  const modeLabel = mode === 'automatic' ? 'Pago automático' : 'Pago manual';
+  const desc = c.creditor ? `${c.title} (${c.creditor})` : c.title;
+
+  const ok = recordTransaction({
+    type: 'expense',
+    amountCents,
+    accountId: acc.id,
+    destId: null,
+    categoryId: c.category_id || null,
+    date: today,
+    desc: `${desc} · ${modeLabel}`
+  });
+  if (!ok) return false;
+
+  const balanceAfter = String(acc.current_balance);
+  state.payment_commitment_logs = state.payment_commitment_logs || [];
+  state.payment_commitment_logs.unshift({
+    id: nextId(state.payment_commitment_logs),
+    commitment_id: c.id,
+    title: c.title,
+    account_id: acc.id,
+    account_name: acc.name,
+    amount: c.amount,
+    scheduled_for: scheduledFor,
+    paid_at: new Date().toISOString(),
+    execution_mode: mode,
+    status: 'paid',
+    balance_before: balanceBefore,
+    balance_after: balanceAfter,
+    notes: mode === 'automatic'
+      ? 'Descontado automáticamente por Fynanzia en la fecha configurada.'
+      : 'Pago ejecutado manualmente desde Compromisos.'
+  });
+
+  const nextDate = advanceCommitmentDate(scheduledFor, c.schedule_type, c.custom_interval_days);
+  if (!nextDate) {
+    c.status = 'completed';
+  } else {
+    c.next_due_date = nextDate;
+  }
+  c.last_paid_at = new Date().toISOString();
+  saveState();
+  return true;
+}
+
+function processDueAutomaticCommitments(silent = false) {
+  const today = new Date().toISOString().slice(0, 10);
+  let executed = 0;
+  (state.payment_commitments || []).forEach(c => {
+    for (let i = 0; i < 12; i++) {
+      if (c.status !== 'active' || !c.auto_pay || !c.next_due_date || c.next_due_date > today) break;
+      const already = (state.payment_commitment_logs || []).some(
+        l => l.commitment_id === c.id && l.scheduled_for === c.next_due_date && l.status === 'paid'
+      );
+      if (already) {
+        const nxt = advanceCommitmentDate(c.next_due_date, c.schedule_type, c.custom_interval_days);
+        if (!nxt) c.status = 'completed'; else c.next_due_date = nxt;
+        continue;
+      }
+      if (executeCommitmentPayment(c.id, 'automatic')) executed++;
+      else break;
+    }
+  });
+  if (executed > 0) saveState();
+  if (!silent) {
+    renderAll();
+    showToast(executed > 0
+      ? `Se ejecutaron ${executed} pago(s) automático(s) y se descontaron de tus cuentas`
+      : 'No había pagos automáticos pendientes para hoy');
+  }
+  return executed;
+}
+
+function runDueCommitmentsNow() {
+  processDueAutomaticCommitments(false);
+}
+
+function payCommitmentNow(id) {
+  const c = (state.payment_commitments || []).find(x => x.id === id);
+  if (!c) return;
+  const acc = state.accounts.find(a => a.id === Number(c.account_id));
+  askConfirm(`¿Ejecutar pago de «${c.title}» (${formatMoney(c.amount)}) desde «${acc?.name || 'cuenta'}»?`, () => {
+    if (executeCommitmentPayment(id, 'manual')) {
+      renderAll();
+      showToast(`Pago registrado y descontado de «${acc?.name || 'cuenta'}»`);
+    }
+  });
+}
+
+function toggleCommitmentAutoPay(id) {
+  const c = (state.payment_commitments || []).find(x => x.id === id);
+  if (!c) return;
+  c.auto_pay = !c.auto_pay;
+  saveState();
+  renderAll();
+  showToast(c.auto_pay ? `Pago automático activado para «${c.title}»` : `Pago automático desactivado para «${c.title}»`);
+}
+
+function toggleCommitmentStatus(id) {
+  const c = (state.payment_commitments || []).find(x => x.id === id);
+  if (!c || c.status === 'completed') return;
+  c.status = c.status === 'active' ? 'paused' : 'active';
+  saveState();
+  renderAll();
+  showToast(c.status === 'active' ? `Compromiso «${c.title}» reanudado` : `Compromiso «${c.title}» pausado`);
+}
+
+function deleteCommitment(id) {
+  const idx = (state.payment_commitments || []).findIndex(x => x.id === id);
+  if (idx < 0) return;
+  askConfirm(`¿Eliminar el compromiso «${state.payment_commitments[idx].title}»? Los pagos ya descontados no se borran.`, () => {
+    state.payment_commitments.splice(idx, 1);
+    saveState();
+    renderAll();
+    showToast('Compromiso eliminado');
+  });
+}
+
 /* METAS */
 function openGoalModal() {
   document.getElementById('goalName').value = '';
@@ -1703,6 +2073,82 @@ function renderAll() {
           </div>`;
       }).join('');
 
+  /* COMPROMISOS Y TRAZABILIDAD */
+  const cmList = state.payment_commitments || [];
+  const cmLogs = state.payment_commitment_logs || [];
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const ymNow = todayIso.slice(0, 7);
+  const activeCm = cmList.filter(c => c.status === 'active');
+  const autoCm = activeCm.filter(c => c.auto_pay);
+  const paidThisMonthCents = cmLogs
+    .filter(l => l.status === 'paid' && String(l.paid_at || '').startsWith(ymNow))
+    .reduce((sum, l) => sum + toCents(l.amount), 0);
+
+  const kpiActiveEl = document.getElementById('kpiCommitActive');
+  const kpiPaidEl = document.getElementById('kpiCommitPaid');
+  if (kpiActiveEl) kpiActiveEl.textContent = `${activeCm.length} / ${autoCm.length}`;
+  if (kpiPaidEl) kpiPaidEl.textContent = formatMoney(fromCents(paidThisMonthCents));
+
+  const cmWrap = document.getElementById('commitmentsList');
+  if (cmWrap) {
+    cmWrap.innerHTML = cmList.length === 0
+      ? '<p class="item-sub">Aún no tienes compromisos configurados. Toca «+ Compromiso» para programar pagos con fechas personalizadas y débito automático.</p>'
+      : cmList.map(c => {
+          const acc = state.accounts.find(a => a.id === Number(c.account_id));
+          const diffDays = Math.round((new Date(c.next_due_date + 'T00:00:00') - new Date(todayIso + 'T00:00:00')) / 86400000);
+          let statusBadge = '<span class="badge">Al día</span>';
+          if (c.status === 'completed') statusBadge = '<span class="badge" style="background:#dcfce7;color:#166534;">Completado</span>';
+          else if (c.status === 'paused') statusBadge = '<span class="badge" style="background:#e2e8f0;color:#475569;">Pausado</span>';
+          else if (diffDays < 0) statusBadge = `<span class="badge" style="background:#ffe4e6;color:#be123c;">Vencido (${Math.abs(diffDays)}d)</span>`;
+          else if (diffDays === 0) statusBadge = '<span class="badge" style="background:#fef3c7;color:#92400e;">Vence hoy</span>';
+          else if (diffDays <= Number(c.remind_days_before ?? 3)) statusBadge = `<span class="badge" style="background:#fef3c7;color:#92400e;">En ${diffDays}d</span>`;
+
+          const autoBadge = (c.auto_pay && c.status !== 'completed')
+            ? '<span class="badge" style="background:#e6fbf4;color:#0a2a66;">⚡ Auto</span>' : '';
+
+          return `
+            <div class="list-item" style="display:block;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div style="min-width:0;flex:1;">
+                  <p class="item-title">${escapeHtml(c.title)} ${autoBadge} ${statusBadge}</p>
+                  <p class="item-sub">${escapeHtml(acc?.name || 'Cuenta')} · ${commitmentScheduleLabel(c.schedule_type, c.custom_interval_days)} · Próx: ${escapeHtml(c.next_due_date || '—')}</p>
+                  ${c.notes ? `<p class="item-sub">${escapeHtml(c.notes)}</p>` : ''}
+                </div>
+                <strong class="val neg money" style="font-size:15.5px;">-${formatMoney(c.amount)}</strong>
+              </div>
+              <div class="row-gap" style="margin-top:10px;flex-wrap:wrap;">
+                ${c.status !== 'completed' ? `<button class="btn btn-primary btn-sm" onclick="payCommitmentNow(${c.id})">Pagar ahora</button>` : ''}
+                ${c.status !== 'completed' ? `<button class="btn btn-secondary btn-sm" onclick="toggleCommitmentAutoPay(${c.id})">${c.auto_pay ? 'Desactivar auto' : 'Activar auto'}</button>` : ''}
+                ${c.status !== 'completed' ? `<button class="btn btn-secondary btn-sm" onclick="toggleCommitmentStatus(${c.id})">${c.status === 'paused' ? 'Reanudar' : 'Pausar'}</button>` : ''}
+                <button class="btn btn-danger btn-sm" onclick="deleteCommitment(${c.id})">Eliminar</button>
+              </div>
+            </div>`;
+        }).join('');
+  }
+
+  const cmLogsWrap = document.getElementById('commitmentLogsList');
+  if (cmLogsWrap) {
+    cmLogsWrap.innerHTML = cmLogs.length === 0
+      ? '<p class="item-sub">Aún no hay pagos ejecutados. Aquí verás la trazabilidad de cada pago automático o manual con su saldo antes y después.</p>'
+      : cmLogs.slice(0, 30).map(l => {
+          const dt = l.paid_at ? l.paid_at.slice(0, 16).replace('T', ' ') : '—';
+          const modeTag = l.execution_mode === 'automatic'
+            ? '<span class="badge" style="background:#e6fbf4;color:#0a2a66;">⚡ Automático</span>'
+            : '<span class="badge" style="background:#f1f5f9;color:#475569;">Manual</span>';
+          return `
+            <div class="list-item" style="display:block;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div style="min-width:0;flex:1;">
+                  <p class="item-title">${escapeHtml(l.title || 'Compromiso')} ${modeTag}</p>
+                  <p class="item-sub">${escapeHtml(dt)} · Cuenta: ${escapeHtml(l.account_name || 'Cuenta')}</p>
+                  <p class="item-sub money">Saldo: ${formatMoney(l.balance_before)} → <strong>${formatMoney(l.balance_after)}</strong></p>
+                </div>
+                <strong class="val neg money" style="font-size:15px;">-${formatMoney(l.amount)}</strong>
+              </div>
+            </div>`;
+        }).join('');
+  }
+
   /* METAS */
   document.getElementById('goalsList').innerHTML = state.savings_goals.length === 0
     ? '<p class="item-sub">Crea tu primera meta de ahorro para hacer seguimiento.</p>'
@@ -1845,6 +2291,8 @@ async function exportBackupJson() {
       currency: g.currency || 'COP', target_date: g.target_date || null,
       status: g.status || 'active', color: g.color || '#0d9488', notes: g.notes || null
     })),
+    payment_commitments: state.payment_commitments || [],
+    payment_commitment_logs: state.payment_commitment_logs || [],
     planned_expense_events: state.planned_expense_events || []
   };
 
@@ -1934,6 +2382,8 @@ function handleImportFile(event) {
         start_date: r.start_date || r.next_run_date, next_run_date: r.next_run_date,
         is_active: r.is_active !== false
       }));
+      state.payment_commitments = Array.isArray(d.payment_commitments) ? d.payment_commitments : [];
+      state.payment_commitment_logs = Array.isArray(d.payment_commitment_logs) ? d.payment_commitment_logs : [];
       state.planned_expense_events = d.planned_expense_events || [];
       state.onboarded = true;
       state.userName = state.userName || 'Usuario';

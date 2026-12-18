@@ -12,7 +12,8 @@ use Throwable;
 class SystemNotificationService
 {
     public function __construct(
-        private readonly BudgetService $budgetService
+        private readonly BudgetService $budgetService,
+        private readonly PaymentCommitmentService $commitmentService
     ) {}
 
     /**
@@ -25,8 +26,74 @@ class SystemNotificationService
         $items = [];
 
         try {
-            // 1. Alertas de presupuestos del mes actual
             $now = now();
+
+            // 0. Procesar pagos automáticos de compromisos vencidos o con fecha de hoy
+            try {
+                $this->commitmentService->processDueAutomaticCommitments($user);
+            } catch (Throwable) {
+                // No interrumpir el layout si falla un pago automático
+            }
+
+            // 0.1 Notificaciones de pagos automáticos ejecutados recientemente (últimos 7 días)
+            $recentAutoLogs = $user->paymentCommitmentLogs()
+                ->with(['commitment:id,title', 'account:id,name'])
+                ->where('status', 'paid')
+                ->where('paid_at', '>=', $now->copy()->subDays(7))
+                ->latest('paid_at')
+                ->limit(3)
+                ->get();
+
+            foreach ($recentAutoLogs as $log) {
+                $title = $log->commitment?->title ?? 'Compromiso de pago';
+                $accName = $log->account?->name ?? 'cuenta configurada';
+                $amountFmt = Money::format((string) $log->amount, $log->currency ?: 'COP');
+                $afterFmt = $log->account_balance_after !== null
+                    ? ' Saldo restante: '.Money::format((string) $log->account_balance_after, $log->currency ?: 'COP').'.'
+                    : '';
+                $isAuto = $log->execution_mode === 'automatic';
+
+                $items[] = [
+                    'id' => 'commitment-log-'.$log->id,
+                    'level' => 'success',
+                    'title' => $isAuto ? "Pago automático ejecutado: {$title}" : "Pago realizado: {$title}",
+                    'message' => "Fynanzia descontó {$amountFmt} de «{$accName}».{$afterFmt}",
+                    'route' => route('commitments.index'),
+                    'action' => 'Ver trazabilidad',
+                    'time' => $log->paid_at->format('d/m H:i'),
+                ];
+            }
+
+            // 0.2 Recordatorios de compromisos próximos a vencer o vencidos
+            $activeCommitments = $user->paymentCommitments()
+                ->with('account:id,name')
+                ->active()
+                ->orderBy('next_due_date')
+                ->limit(10)
+                ->get();
+
+            foreach ($activeCommitments as $commitment) {
+                if (! $commitment->isOverdue() && ! $commitment->isDueSoon()) {
+                    continue;
+                }
+                $amountFmt = Money::format((string) $commitment->amount, $commitment->currency ?: 'COP');
+                $accName = $commitment->account?->name ?? 'cuenta configurada';
+                $modeNote = $commitment->auto_pay ? 'Pago automático activo' : 'Pago manual';
+
+                $items[] = [
+                    'id' => 'commitment-due-'.$commitment->id.'-'.$commitment->next_due_date->toDateString(),
+                    'level' => $commitment->isOverdue() ? 'danger' : 'warning',
+                    'title' => $commitment->isOverdue()
+                        ? "Compromiso vencido: {$commitment->title}"
+                        : "Recordatorio de pago: {$commitment->title}",
+                    'message' => "{$amountFmt} vence el {$commitment->next_due_date->format('d/m/Y')} · {$modeNote} desde «{$accName}».",
+                    'route' => route('commitments.index'),
+                    'action' => 'Gestionar pago',
+                    'time' => $commitment->next_due_date->format('d/m'),
+                ];
+            }
+
+            // 1. Alertas de presupuestos del mes actual
             $budgetSummary = $this->budgetService->getMonthlyProgress($user, (int) $now->year, (int) $now->month);
             $exceeded = (int) ($budgetSummary['exceededCount'] ?? 0);
             $warning = (int) ($budgetSummary['warningCount'] ?? 0);
