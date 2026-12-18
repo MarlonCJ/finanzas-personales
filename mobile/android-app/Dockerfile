@@ -12,13 +12,13 @@ COPY . /project
 RUN if [ ! -f /project/release-keystore.jks ]; then \
       keytool -genkeypair -v \
         -keystore /project/release-keystore.jks \
-        -alias finanzas_release \
+        -alias fynanzia_release \
         -keyalg RSA \
         -keysize 2048 \
         -validity 10000 \
         -storepass "FinanzasRelease2026!" \
         -keypass "FinanzasRelease2026!" \
-        -dname "CN=Finanzas Personales, OU=Mobile, O=Finanzas Personales, L=Bogota, ST=Cundinamarca, C=CO"; \
+        -dname "CN=Fynanzia, OU=Mobile, O=PulsoDigitalWeb, L=Bogota, ST=Cundinamarca, C=CO"; \
     fi
 
 RUN gradle assembleRelease --no-daemon --stacktrace

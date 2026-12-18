@@ -7,7 +7,7 @@
         android:label="Fynanzia"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.FinanzasPersonales">
+        android:theme="@style/Theme.Fynanzia">
 
         <activity
             android:name=".MainActivity"

@@ -316,7 +316,7 @@ Add-Type -AssemblyName System.Windows.Forms
 \$owner.TopMost = \$true
 \$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
 \$f = New-Object System.Windows.Forms.FolderBrowserDialog
-\$f.Description = 'Selecciona la carpeta donde deseas guardar tus datos de Finanzas Personales'
+\$f.Description = 'Selecciona la carpeta donde deseas guardar tus datos de Fynanzia'
 \$f.ShowNewFolderButton = \$true
 {$selectedPathLine}
 if (\$f.ShowDialog(\$owner) -eq [System.Windows.Forms.DialogResult]::OK) {
@@ -364,12 +364,25 @@ PS;
                 $ps = <<<PS
 \$Wsh = New-Object -ComObject WScript.Shell
 \$Desktop = [Environment]::GetFolderPath('Desktop')
-\$Shortcut = \$Wsh.CreateShortcut((Join-Path \$Desktop 'Fynanzia.lnk'))
+\$Desktops = @(
+    \$Desktop,
+    (Join-Path \$env:USERPROFILE 'OneDrive\\Desktop'),
+    (Join-Path \$env:USERPROFILE 'OneDrive\\Escritorio')
+) | Where-Object { \$_ -and (Test-Path \$_) } | Select-Object -Unique
+foreach (\$d in \$Desktops) {
+    \$OldLnk = Join-Path \$d 'Finanzas Personales.lnk'
+    if (Test-Path \$OldLnk) { Remove-Item \$OldLnk -Force -ErrorAction SilentlyContinue }
+}
+\$TargetLnk = Join-Path \$Desktop 'Fynanzia.lnk'
+if (Test-Path \$TargetLnk) { Remove-Item \$TargetLnk -Force -ErrorAction SilentlyContinue }
+\$Shortcut = \$Wsh.CreateShortcut(\$TargetLnk)
 \$Shortcut.TargetPath = '{$launcherEsc}'
 \$Shortcut.WorkingDirectory = '{$workDirEsc}'
 \$Shortcut.IconLocation = '{$iconEsc},0'
 \$Shortcut.Description = 'Abrir Fynanzia — Tu dinero, tu control, tu futuro'
 \$Shortcut.Save()
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class ShellIconRefresh { [DllImport("shell32.dll")] public static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2); }' -ErrorAction SilentlyContinue
+[ShellIconRefresh]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
 PS;
 
                 $this->runPowerShell($ps);
@@ -391,7 +404,7 @@ PS;
                 $launcher = file_exists($parentDir.'/macOS/Instalar-o-Abrir.command')
                     ? $parentDir.'/macOS/Instalar-o-Abrir.command'
                     : base_path('instaladores/macos/instalar-macos.sh');
-                $target = $desktopDir.'/Finanzas Personales.command';
+                $target = $desktopDir.'/Fynanzia.command';
                 file_put_contents($target, "#!/usr/bin/env bash\nexec \"{$launcher}\"\n");
                 @chmod($target, 0755);
 
@@ -403,8 +416,8 @@ PS;
                 ? $parentDir.'/Linux/instalar-o-abrir.sh'
                 : base_path('instaladores/linux/instalar-linux.sh');
             $iconPng = public_path('icons/icon-192.png');
-            $target = $desktopDir.'/FinanzasPersonales.desktop';
-            $entry = "[Desktop Entry]\nType=Application\nName=Finanzas Personales\nExec=bash \"{$launcher}\"\nIcon={$iconPng}\nTerminal=false\nCategories=Office;Finance;\n";
+            $target = $desktopDir.'/Fynanzia.desktop';
+            $entry = "[Desktop Entry]\nType=Application\nName=Fynanzia\nExec=bash \"{$launcher}\"\nIcon={$iconPng}\nTerminal=false\nCategories=Office;Finance;\n";
             file_put_contents($target, $entry);
             @chmod($target, 0755);
 
@@ -425,23 +438,30 @@ PS;
 
         try {
             $parentDir = dirname(base_path());
+            $psUninstaller = base_path('instaladores'.DIRECTORY_SEPARATOR.'windows'.DIRECTORY_SEPARATOR.'desinstalar-windows.ps1');
             $binUninstaller = base_path('bin'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
             $localUninstaller = base_path('instaladores'.DIRECTORY_SEPARATOR.'windows'.DIRECTORY_SEPARATOR.'desinstalar-windows.bat');
             $installLocation = file_exists($binUninstaller) ? $parentDir : base_path();
-            $uninstaller = file_exists($binUninstaller)
-                ? $binUninstaller
-                : $localUninstaller;
             $iconPath = public_path('icons'.DIRECTORY_SEPARATOR.'app.ico');
+            $appVersion = (string) config('fynanzia.version', '1.4.0');
+
+            if (file_exists($psUninstaller)) {
+                $uninstallCommand = 'powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "'.$psUninstaller.'"';
+            } else {
+                $uninstaller = file_exists($binUninstaller) ? $binUninstaller : $localUninstaller;
+                $uninstallCommand = 'cmd.exe /c "'.$uninstaller.'"';
+            }
 
             $installEsc = str_replace("'", "''", $installLocation);
-            $uninstallCmdEsc = str_replace("'", "''", 'cmd.exe /c "'.$uninstaller.'"');
-            $iconEsc = str_replace("'", "''", $iconPath);
+            $uninstallCmdEsc = str_replace("'", "''", $uninstallCommand);
+            $iconEsc = str_replace("'", "''", $iconPath.',0');
+            $versionEsc = str_replace("'", "''", $appVersion);
 
             $ps = <<<PS
 \$RegPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FinanzasPersonales'
 New-Item -Path \$RegPath -Force | Out-Null
 Set-ItemProperty -Path \$RegPath -Name 'DisplayName' -Value 'Fynanzia'
-Set-ItemProperty -Path \$RegPath -Name 'DisplayVersion' -Value '1.2.0'
+Set-ItemProperty -Path \$RegPath -Name 'DisplayVersion' -Value '{$versionEsc}'
 Set-ItemProperty -Path \$RegPath -Name 'Publisher' -Value 'PulsoDigitalWeb (pulsodigitalweb.com)'
 Set-ItemProperty -Path \$RegPath -Name 'DisplayIcon' -Value '{$iconEsc}'
 Set-ItemProperty -Path \$RegPath -Name 'InstallLocation' -Value '{$installEsc}'
@@ -486,9 +506,18 @@ PS;
         try {
             if (PHP_OS_FAMILY === 'Windows') {
                 $ps = <<<'PS'
-$Desktop = [Environment]::GetFolderPath('Desktop')
-$lnk = Join-Path $Desktop 'Finanzas Personales.lnk'
-if (Test-Path $lnk) { Remove-Item $lnk -Force }
+$Desktops = @(
+    [Environment]::GetFolderPath('Desktop'),
+    [Environment]::GetFolderPath('CommonDesktopDirectory'),
+    (Join-Path $env:USERPROFILE 'OneDrive\Desktop'),
+    (Join-Path $env:USERPROFILE 'OneDrive\Escritorio')
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+foreach ($Desktop in $Desktops) {
+    foreach ($name in @('Fynanzia.lnk', 'Finanzas Personales.lnk')) {
+        $lnk = Join-Path $Desktop $name
+        if (Test-Path $lnk) { Remove-Item $lnk -Force -ErrorAction SilentlyContinue }
+    }
+}
 PS;
                 $this->runPowerShell($ps);
 
@@ -515,15 +544,57 @@ PS;
         $this->removeDesktopShortcut();
         $this->unregisterWindowsControlPanel();
 
-        if ($deleteLocalDatabase && ! app()->runningUnitTests() && config('database.default') === 'sqlite') {
-            $dbPath = (string) config('database.connections.sqlite.database', '');
-            DB::disconnect('sqlite');
-            if ($dbPath !== '' && $dbPath !== ':memory:' && file_exists($dbPath)) {
-                @unlink($dbPath);
+        if ($deleteLocalDatabase && ! app()->runningUnitTests()) {
+            $dirsToDelete = [];
+
+            if (config('database.default') === 'sqlite') {
+                $dbPath = (string) config('database.connections.sqlite.database', '');
+                DB::disconnect('sqlite');
+                if ($dbPath !== '' && $dbPath !== ':memory:' && file_exists($dbPath)) {
+                    @unlink($dbPath);
+                    $dbDir = dirname($dbPath);
+                    $realBase = realpath(base_path()) ?: base_path();
+                    $realDbDir = realpath($dbDir) ?: $dbDir;
+                    if ($realDbDir !== '' && ! str_starts_with(strtolower($realDbDir), strtolower($realBase))) {
+                        $dirsToDelete[] = $realDbDir;
+                    }
+                }
+            }
+
+            $dirsToDelete[] = $this->defaultDataDirectory();
+            $dirsToDelete[] = storage_path('app'.DIRECTORY_SEPARATOR.'browser-profile');
+
+            foreach (array_unique($dirsToDelete) as $dir) {
+                if (is_string($dir) && $dir !== '' && is_dir($dir)) {
+                    $this->deleteDirectoryRecursively($dir);
+                }
             }
         }
 
         @unlink($this->lockFilePath());
+    }
+
+    private function deleteDirectoryRecursively(string $directory): void
+    {
+        try {
+            $items = @scandir($directory);
+            if ($items === false) {
+                return;
+            }
+            foreach ($items as $item) {
+                if ($item === '.' || $item === '..') {
+                    continue;
+                }
+                $path = $directory.DIRECTORY_SEPARATOR.$item;
+                if (is_dir($path) && ! is_link($path)) {
+                    $this->deleteDirectoryRecursively($path);
+                } else {
+                    @unlink($path);
+                }
+            }
+            @rmdir($directory);
+        } catch (Throwable) {
+        }
     }
 
     public function markAsInstalled(string $driver = 'sqlite'): void

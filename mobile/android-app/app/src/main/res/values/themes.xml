@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FinanzasPersonales" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">#0F766E</item>
-        <item name="colorPrimaryDark">#0F172A</item>
-        <item name="colorAccent">#0D9488</item>
-        <item name="android:statusBarColor">#0F172A</item>
+    <style name="Theme.Fynanzia" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#0A2A66</item>
+        <item name="colorPrimaryDark">#071A3F</item>
+        <item name="colorAccent">#00C48C</item>
+        <item name="android:statusBarColor">#071A3F</item>
     </style>
 </resources>

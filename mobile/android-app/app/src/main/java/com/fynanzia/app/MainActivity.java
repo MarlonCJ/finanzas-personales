@@ -1,4 +1,4 @@
-package com.finanzaspersonales.app;
+package com.fynanzia.app;
 
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
@@ -91,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
                     fileChooserLauncher.launch(intent);
                 } catch (ActivityNotFoundException e) {
                     filePathCallback = null;
-                    Toast.makeText(MainActivity.this, "No se encontró selector de archivos.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Fynanzia: no se encontró selector de archivos.", Toast.LENGTH_SHORT).show();
                     return false;
                 }
                 return true;
@@ -126,12 +126,12 @@ public class MainActivity extends AppCompatActivity {
                     Intent shareIntent = new Intent(Intent.ACTION_SEND);
                     shareIntent.setType("application/json");
                     shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
-                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Copia de seguridad - Finanzas Personales");
+                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Copia de seguridad - Fynanzia");
                     shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-                    startActivity(Intent.createChooser(shareIntent, "Guardar en Google Drive o compartir copia"));
+                    startActivity(Intent.createChooser(shareIntent, "Guardar o compartir copia de Fynanzia"));
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "No se pudo exportar la copia de seguridad.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Fynanzia: no se pudo exportar la copia de seguridad.", Toast.LENGTH_SHORT).show();
                 }
             });
         }

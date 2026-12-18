@@ -16,7 +16,7 @@ if (-not $PhpCmd) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show(
         "No se encontro PHP en este equipo.`nInstala PHP 8.4 desde https://php.new/windows o XAMPP y vuelve a abrir el instalador.",
-        "Finanzas Personales",
+        "Fynanzia",
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Warning
     ) | Out-Null
@@ -54,11 +54,28 @@ $SystemDrive = if ($env:SystemDrive) { $env:SystemDrive } else { 'C:' }
 $DefaultDb = Join-Path $SystemDrive 'Fynanzia\finanzas.sqlite'
 if ((Test-Path $LockFile) -or ((Test-Path $DefaultDb) -and ((Get-Item $DefaultDb).Length -gt 0))) {
     $TargetUrl = 'http://127.0.0.1:8000/'
-    $WinSize = '1280,820'
+    $WinW = 1280
+    $WinH = 820
 } else {
     $TargetUrl = 'http://127.0.0.1:8000/instalar'
-    $WinSize = '980,680'
+    $WinW = 980
+    $WinH = 680
 }
+
+# Calcular posición centrada en la pantalla principal (área útil sin barra de tareas)
+Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+$WorkArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+if ($WorkArea -and $WorkArea.Width -gt 0 -and $WorkArea.Height -gt 0) {
+    $WinW = [Math]::Min($WinW, $WorkArea.Width - 40)
+    $WinH = [Math]::Min($WinH, $WorkArea.Height - 40)
+    $PosX = $WorkArea.X + [Math]::Max(0, [int](($WorkArea.Width - $WinW) / 2))
+    $PosY = $WorkArea.Y + [Math]::Max(0, [int](($WorkArea.Height - $WinH) / 2))
+} else {
+    $PosX = 160
+    $PosY = 80
+}
+$WinSize = "$WinW,$WinH"
+$WinPos = "$PosX,$PosY"
 
 # Liberar puerto 8000 si quedo alguna instancia previa
 $Existing = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
@@ -96,11 +113,27 @@ try {
         $BrowserArgs = @(
             "--app=$TargetUrl",
             "--window-size=$WinSize",
+            "--window-position=$WinPos",
             "--user-data-dir=$ProfileDir",
             "--no-first-run",
             "--no-default-browser-check"
         )
         $BrowserProc = Start-Process -FilePath $BrowserExe -ArgumentList $BrowserArgs -PassThru
+
+        # Asegurar centrado exacto con Win32 una vez creada la ventana (incluso si el perfil guardó otra posición)
+        try {
+            Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class FynanziaWinCenter { [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint); }' -ErrorAction SilentlyContinue
+            for ($w = 0; $w -lt 25; $w++) {
+                Start-Sleep -Milliseconds 120
+                if ($BrowserProc.HasExited) { break }
+                $BrowserProc.Refresh()
+                if ($BrowserProc.MainWindowHandle -ne [IntPtr]::Zero) {
+                    [FynanziaWinCenter]::MoveWindow($BrowserProc.MainWindowHandle, $PosX, $PosY, $WinW, $WinH, $true) | Out-Null
+                    break
+                }
+            }
+        } catch {}
+
         $BrowserProc.WaitForExit()
     } else {
         Start-Process $TargetUrl

@@ -812,7 +812,7 @@ const SECTION_META = {
 const TUTORIAL_STEPS = [
   {
     badge: 'Paso 1 de 6 · Bienvenida',
-    title: 'Bienvenido a Finanzas Personales',
+    title: 'Bienvenido a Fynanzia',
     body: 'Ahora tienes todas las herramientas de escritorio en tu celular: cuentas, movimientos, presupuestos, pagos recurrentes, metas y copias de seguridad.',
     tip: 'Toca el botón ☰ arriba a la izquierda o «Menú» abajo para navegar por todos los módulos.',
     tab: 'dashboard'
@@ -1852,7 +1852,7 @@ async function exportBackupJson() {
   const checksum = await sha256Hex(dataJson);
   const payload = {
     schema_version: 1,
-    app: 'Finanzas Personales',
+    app: 'Fynanzia',
     exported_at: new Date().toISOString(),
     checksum,
     data
@@ -1891,7 +1891,7 @@ function handleImportFile(event) {
       const parsed = JSON.parse(String(reader.result || '{}'));
       const d = parsed.data;
       if (!d || !Array.isArray(d.accounts) || !Array.isArray(d.transactions)) {
-        return showToast('El archivo no es una copia válida de Finanzas Personales');
+        return showToast('El archivo no es una copia válida de Fynanzia');
       }
       state.default_currency = d.default_currency || 'COP';
       if (d.settings) {
